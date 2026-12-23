@@ -36,6 +36,7 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 ## Funkciók
 
 - **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
+- **HDR és Dolby Vision** lejátszása SDR kijelzőn is, természetes színekkel ([részletek](#hdr-és-dolby-vision)).
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
 - **Filmtár**: a megadott mappák minden videója Filmek, Sorozatok és Egyéb füleken, kereséssel. A lista mindig a mappák aktuális tartalma.
@@ -45,6 +46,17 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 - **Korábbi videók** a nyitóképernyőről és a lejátszási lista mellől.
 - **Azonnali indulás**: az SDK kb. 4-5 másodpercig tölt be a háttérben, a kép közben is megy.
 - **Tartalék megoldás**: ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.
+
+## HDR és Dolby Vision
+
+A lejátszó a HDR10 és a Dolby Vision videókat SDR kijelzőn menet közben SDR képpé alakítja. A felbontás nem csökken, a fájl nem változik, és új fájl sem készül.
+
+| | |
+|---|---|
+| **Dolby Vision** | A jelenetenkénti fényerő- és színadatokat is használja. 8-as profilú videókkal kipróbálva; más profilok, például a teljes UHD Blu-ray másolatok, nincsenek tesztelve. |
+| **Dekódolás** | A videókártya végzi (D3D11). |
+| **RTX-felskálázás** | HDR és Dolby Vision videónál nem fut, ilyenkor az mpv saját, jó minőségű méretezése dolgozik. |
+| **HDR kijelző** | Ha a Windowsban be van kapcsolva a HDR, az mpv alapbeállítása szerint HDR képet ad. Ez nincs tesztelve. Valódi Dolby Vision jelet nem küld a kijelzőnek. |
 
 ## Kezelés
 
