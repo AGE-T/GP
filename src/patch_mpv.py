@@ -29,7 +29,7 @@ rep("    UINT output_seq;\n};", """    UINT output_seq;
     HMODULE rtx_dll;
     void *rtx;
     int (*rtx_state)(void *h, unsigned *err);
-    bool rtx_on;     // false: HDR video, frames pass through untouched
+    bool rtx_on;     // false: HDR or scale<=1, frames pass through untouched
     bool rtx_ready;  // the SDK has finished its slow background startup
     bool rtx_failed; // fall back to the driver's own upscaler
     unsigned (*rtx_upscale)(void *h, ID3D11Texture2D *in, ID3D11Texture2D *out,
@@ -211,7 +211,8 @@ rep("""            p->out_params.hw_subfmt = p->opts->format;
         p->rtx_on = false;
         if (p->rtx) {
             mp_image_params_guess_csp(&p->params);
-            p->rtx_on = !pl_color_space_is_hdr(&p->params.color);
+            p->rtx_on = p->opts->scale > 1 &&
+                        !pl_color_space_is_hdr(&p->params.color);
             if (!p->rtx_on)
                 p->out_params = p->params;
         }

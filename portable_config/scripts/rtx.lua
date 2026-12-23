@@ -5,6 +5,11 @@ local LABEL = "rtx"
 local QUALITY = { "takarékos", "kiegyensúlyozott", "szép", "legszebb" }
 local STORE = mp.command_native({ "expand-path", "~~home/rtx-minoseg.txt" })
 
+-- Amíg az RTX méretez, az mpv saját méretezője csak a váltás pillanatában kell. Az
+-- alapbeállítású viszont minden új méretnél akár egy másodpercig fordulna, és addig
+-- állna a kép, ezért erre az időre egy gyorsan elkészülőt használunk.
+local SCALER, FAST_SCALER = mp.get_property("scale"), "spline36"
+
 local enabled = true
 local use_sdk = true
 local quality = 4
@@ -20,6 +25,16 @@ if f then
     f:close()
 end
 
+-- Mekkorára nagyul a videó a megadott felületen; kitöltésnél és nagyításnál
+-- (panscan, video-zoom) a kép nagyobb a felületnél, a széle lelóg.
+local function fit(p, dw, dh)
+    local w, h = p.dw or p.w, p.dh or p.h
+    if (p.rotate or 0) % 180 == 90 then w, h = h, w end
+    local a, b = dw / w, dh / h
+    local lo, hi = math.min(a, b), math.max(a, b)
+    return (lo + (hi - lo) * mp.get_property_number("panscan", 0)) * 2 ^ mp.get_property_number("video-zoom", 0)
+end
+
 local function wanted_scale()
     if not enabled then return nil, "kikapcsolva" end
     local p = mp.get_property_native("video-dec-params")
@@ -27,11 +42,20 @@ local function wanted_scale()
     if not p or not p.w or not d or d.w == 0 then return nil, "nincs videó" end
     if p.gamma == "pq" or p.gamma == "hlg" then return nil, "HDR videónál nem fut" end
 
-    local w, h = p.dw or p.w, p.dh or p.h
-    if (p.rotate or 0) % 180 == 90 then w, h = h, w end
-    local scale = math.min(d.w / w, d.h / h)
+    local scale = fit(p, d.w, d.h)
     if scale <= 1.02 then return nil, "nem kell, a videó kitölti az ablakot" end
     return math.min(scale, 4)
+end
+
+-- Ablakban sokszor nem kell nagyítani, teljes képernyőn viszont igen. Ilyenkor a
+-- szűrő 1-es léptékkel, a képet érintetlenül hagyva vár: az SDK így már a film
+-- elején betölt, nem a teljes képernyőre váltáskor akasztja meg a képet.
+local function may_need_later()
+    if not enabled or not use_sdk then return false end
+    local p = mp.get_property_native("video-dec-params")
+    local dw, dh = mp.get_property_number("display-width", 0), mp.get_property_number("display-height", 0)
+    if not p or not p.w or p.gamma == "pq" or p.gamma == "hlg" then return false end
+    return fit(p, dw, dh) > 1.02
 end
 
 local function describe(scale)
@@ -44,10 +68,12 @@ end
 local function publish()
     mp.set_property_native("user-data/rtx/level", enabled and quality or 0)
     mp.set_property_native("user-data/rtx/failed", current and failed or "")
+    local want = current and failed ~= "ki" and FAST_SCALER or SCALER
+    if mp.get_property("scale") ~= want then mp.set_property("scale", want) end
 end
 
 local function apply()
-    local scale = wanted_scale()
+    local scale = wanted_scale() or (may_need_later() and 1) or nil
     if not scale then
         if current then mp.commandv("vf", "remove", "@" .. LABEL) end
         current = nil
@@ -84,16 +110,21 @@ mp.register_event("log-message", function(e)
 end)
 
 -- Átméretezés közben ne épüljön újra a szűrő minden képpontnál.
+local fullscreen = nil
 local function schedule()
     if timer then timer:kill() end
-    timer = mp.add_timeout(0.3, apply)
+    -- Teljes képernyőre váltáskor egyből a végleges méret jön, nem kell kivárni.
+    local fs = mp.get_property_native("fullscreen")
+    local wait = fs ~= fullscreen and 0.05 or 0.3
+    fullscreen = fs
+    timer = mp.add_timeout(wait, apply)
 end
 
 local function show()
     local scale, reason = wanted_scale()
     if current and failed == "ki" then
         mp.osd_message("RTX: KI – a szűrő hibára futott")
-    elseif current then
+    elseif current and scale then
         mp.osd_message(string.format("RTX: BE (%.2f×, %s)", scale,
             failed and "tartalék: az illesztőprogram skáláz" or "minőség: " .. QUALITY[quality]))
     else
@@ -103,6 +134,8 @@ end
 
 mp.observe_property("video-dec-params", "native", schedule)
 mp.observe_property("osd-dimensions", "native", schedule)
+mp.observe_property("panscan", "number", schedule)
+mp.observe_property("video-zoom", "number", schedule)
 mp.register_event("end-file", function()
     mp.set_property_native("auto-window-resize", true)
 end)

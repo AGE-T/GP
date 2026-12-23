@@ -222,6 +222,10 @@ local function draw_list()
             mp.commandv("script-binding", "megnyitas/add")
         end)
     end
+    button("library", x1 + 274, by, x1 + 434, by + 52, I.library, "Filmtár", function()
+        close()
+        mp.commandv("script-binding", "filmtar/library")
+    end)
     button("gear", x1 + w - 202, by, x1 + w - 12, by + 52, I.gear, "Beállítások", function()
         came_from_list = true
         open_view("settings")

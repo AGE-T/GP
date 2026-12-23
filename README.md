@@ -35,11 +35,12 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 </div>
 ## Funkciók
 
-- **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
+- **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. Kitöltésnél (Shift+W) a teljes, kitöltött méretre skáláz. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
 - **HDR és Dolby Vision** lejátszása SDR kijelzőn is, természetes színekkel ([részletek](#hdr-és-dolby-vision)).
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
 - **Filmtár**: a megadott mappák minden videója Filmek, Sorozatok és Egyéb füleken, kereséssel. A lista mindig a mappák aktuális tartalma.
+- **Vissza a filmtárba film közben**: a vezérlősáv film ikonjával, a lejátszási lista Filmtár gombjával vagy a H billentyűvel. A film addig szünetel.
 - **Borítók és leírások** a TMDB-ről, saját ingyenes kulccsal (Filmtár → mappa ikon → TMDB-kulcs). Kulcs nélkül a filmtár borítók nélkül működik. A címek elmennek a TMDB-nek, a videók nem. *This product uses the TMDB API but is not endorsed or certified by TMDB.*
 - **Folytatás és megnézett jelölés**: tudja, hol tartasz, és a sorozatot a következő résznél nyitja meg. Csak a gépeden tárolja.
 - **Más borító**: ha egy találat téves vagy hiányzik, kézzel is kiválaszthatod.
