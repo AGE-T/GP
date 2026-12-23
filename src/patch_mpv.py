@@ -295,7 +295,7 @@ rep("(display_w - 1800 / 32) / 2, (display_h - 1800 / 32) / 2",
 rep("is_december and not user_opts.greenandgrumpy", "false")  # a sapka az mpv ikonjára való
 rep("icon_y + 65", "icon_y + 130 + 12")
 rep('"Drop files or URLs to play here."',
-    '"{\\\\b1}GUINEO PLAYER{\\\\b0}\\\\N{\\\\fs14}Húzz ide egy videót, vagy kattints a megnyitáshoz"')
+    '"{\\\\b1}VIDEO PLAYER{\\\\b0}\\\\N{\\\\fs14}Húzz ide egy videót, vagy kattints a megnyitáshoz"')
 changes[path] = src
 
 # Csak akkor írunk, ha minden horgony megvolt.
