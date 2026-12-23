@@ -29,6 +29,7 @@ rep("    UINT output_seq;\n};", """    UINT output_seq;
     HMODULE rtx_dll;
     void *rtx;
     int (*rtx_state)(void *h, unsigned *err);
+    bool rtx_on;     // false: HDR video, frames pass through untouched
     bool rtx_ready;  // the SDK has finished its slow background startup
     bool rtx_failed; // fall back to the driver's own upscaler
     unsigned (*rtx_upscale)(void *h, ID3D11Texture2D *in, ID3D11Texture2D *out,
@@ -156,10 +157,41 @@ rep("""        MP_ERR(vf, "VideoProcessorBlt failed.\\n");
                                       p->out_params.w, p->out_params.h,
                                       p->opts->rtx_quality);
         if (err) {
-            MP_ERR(vf, "RTX Video SDK upscaling failed: %#x\\n", err);
+            MP_WARN(vf, "RTX Video SDK upscaling failed (%#x), using the driver's upscaler.\\n", err);
+            p->rtx_ready = false;
+            p->rtx_failed = retry = true;
             goto cleanup;
         }
     }
+""")
+
+# Futás közbeni SDK-hiba: ugyanazt a kockát a driver skálázója rajzolja újra.
+rep("""    struct mp_image *in = NULL, *out = NULL;
+""", """    struct mp_image *in = NULL, *out = NULL;
+    bool retry = false;
+""")
+rep("""        TA_FREEP(&out);
+    return out;
+""", """        TA_FREEP(&out);
+    if (retry) {
+        destroy_video_proc(vf);
+        return render(vf);
+    }
+    return out;
+""")
+
+# A DXGI az alapszínekből következtet a mátrixra; ha a kettő eltér, a mátrix a mérvadó.
+rep("""        DXGI_COLOR_SPACE_TYPE in = mp_params_to_dxgi_colorspace(vf->log, &p->params);
+        DXGI_COLOR_SPACE_TYPE out = mp_params_to_dxgi_colorspace(vf->log, &p->out_params);
+""", """        struct mp_image_params in_csp = p->params, out_csp = p->out_params;
+        if (p->rtx_on && p->params.repr.sys == PL_COLOR_SYSTEM_BT_601) {
+            in_csp.color.primaries = PL_COLOR_PRIM_BT_601_525;
+            out_csp.color.primaries = PL_COLOR_PRIM_BT_709;
+        } else if (p->rtx_on && p->params.repr.sys == PL_COLOR_SYSTEM_BT_709) {
+            in_csp.color.primaries = out_csp.color.primaries = PL_COLOR_PRIM_BT_709;
+        }
+        DXGI_COLOR_SPACE_TYPE in = mp_params_to_dxgi_colorspace(vf->log, &in_csp);
+        DXGI_COLOR_SPACE_TYPE out = mp_params_to_dxgi_colorspace(vf->log, &out_csp);
 """)
 
 rep("""        destroy_video_proc(vf);
@@ -176,9 +208,21 @@ rep("""            p->out_params.hw_subfmt = p->opts->format;
 
 """, """            p->out_params.hw_subfmt = p->opts->format;
 
+        p->rtx_on = false;
         if (p->rtx) {
-            // The SDK works on RGB; 10 bits avoid rounding losses for 8 bit video too.
             mp_image_params_guess_csp(&p->params);
+            p->rtx_on = !pl_color_space_is_hdr(&p->params.color);
+            if (!p->rtx_on)
+                p->out_params = p->params;
+        }
+        if (p->rtx_on) {
+            // Match the window to the pixel, but keep even sizes: the D3D11
+            // frame pool cannot hold odd ones.
+            p->out_params.w = MP_ALIGN_UP((int)lrintf(p->opts->scale * p->params.w), 2);
+            p->out_params.h = MP_ALIGN_UP((int)lrintf(p->opts->scale * p->params.h), 2);
+            p->out_params.crop.x1 = MPMIN(p->out_params.crop.x1, p->out_params.w);
+            p->out_params.crop.y1 = MPMIN(p->out_params.crop.y1, p->out_params.h);
+            // The SDK works on RGB; 10 bits avoid rounding losses for 8 bit video too.
             p->out_params.color = p->params.color;
             p->out_params.hw_subfmt = IMGFMT_X2BGR10;
             p->out_params.repr = (struct pl_color_repr){
@@ -187,8 +231,7 @@ rep("""            p->out_params.hw_subfmt = p->opts->format;
             };
             p->out_params.chroma_location = PL_CHROMA_UNKNOWN;
             // DXGI has no BT.601 RGB, the video processor converts to BT.709.
-            if (p->params.color.primaries == PL_COLOR_PRIM_BT_601_525 ||
-                p->params.color.primaries == PL_COLOR_PRIM_BT_601_625)
+            if (p->params.repr.sys == PL_COLOR_SYSTEM_BT_601)
                 p->out_params.color.primaries = PL_COLOR_PRIM_BT_709;
         }
 
@@ -215,6 +258,22 @@ rep("            .field_parity = MP_FIELD_PARITY_AUTO,\n        },",
     "            .field_parity = MP_FIELD_PARITY_AUTO,\n            .rtx_quality = 4,\n        },")
 
 changes = {path: src}
+
+# Kilépés: az mpv ekkor már mindent elmentett és lezárt. Betöltött SDK mellett az
+# NVIDIA nvapi modulja a DLL-ek leválasztásakor összeomlik, ezért ezt kihagyjuk.
+path = root / "osdep/main-fn-win.c"
+src = path.read_text(encoding="utf-8")
+rep("""    talloc_free(argv_u8);
+    return ret;
+""", """    talloc_free(argv_u8);
+    if (GetModuleHandleW(L"rtx_bridge.dll")) {
+        fflush(NULL);
+        TerminateProcess(GetCurrentProcess(), ret);
+    }
+    return ret;
+""")
+rep("#include <windows.h>\n", "#include <stdio.h>\n#include <windows.h>\n")
+changes[path] = src
 
 # Név: programleírás (tálca, feladatkezelő) és kezdőképernyő.
 path = root / "osdep/mpv.rc"

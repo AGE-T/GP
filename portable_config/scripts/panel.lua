@@ -7,6 +7,10 @@ local I, box, text, zone, button = R.icons, R.box, R.text, R.zone, R.button
 local width, hit, track, clamp, mouse, H = R.width, R.hit, R.track, R.clamp, R.mouse, R.H
 
 local ROW, HEAD, FOOT, PAD = 68, 72, 76, 20
+local FAILED = {
+    driver = "Tartalék mód: az illesztőprogram skálázza a képet",
+    ki = "Az RTX-javítás hibára futott, eredeti kép látszik",
+}
 local LEVELS = {
     { "Kikapcsolva",     "Eredeti kép, RTX-javítás nélkül" },
     { "Takarékos",       "Enyhe javítás, alig terheli a videókártyát" },
@@ -265,7 +269,8 @@ local function draw_settings()
         box(px - 7, sy - 7, px + 7, sy + 7, i <= l and "FFFFFF" or "999999", 0, 7)
     end
     box(kx - 19, sy - 19, kx + 19, sy + 19, "FFFFFF", 0, 19)
-    text(x1 + 32, y + 152, 4, 22, LEVELS[l + 1][2], { alpha = 0x40 })
+    local note = l > 0 and FAILED[mp.get_property_native("user-data/rtx/failed") or ""]
+    text(x1 + 32, y + 152, 4, 22, note or LEVELS[l + 1][2], { alpha = 0x40 })
 
     -- Lista viselkedése
     y = y + 202
@@ -417,7 +422,7 @@ mp.observe_property("mouse-pos", "native", function(_, m)
     render()
 end)
 
-for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level" }) do
+for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level", "user-data/rtx/failed" }) do
     mp.observe_property(prop, "native", function() render() end)
 end
 

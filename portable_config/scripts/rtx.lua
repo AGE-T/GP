@@ -8,6 +8,7 @@ local STORE = mp.command_native({ "expand-path", "~~home/rtx-minoseg.txt" })
 local enabled = true
 local use_sdk = true
 local quality = 4
+local failed = nil    -- az SDK hibája után: "driver" vagy "ki"
 local current = nil   -- a most beállított szűrő leírása, nil = nincs
 local timer = nil
 
@@ -30,14 +31,19 @@ local function wanted_scale()
     if (p.rotate or 0) % 180 == 90 then w, h = h, w end
     local scale = math.min(d.w / w, d.h / h)
     if scale <= 1.02 then return nil, "nem kell, a videó kitölti az ablakot" end
-    return math.floor(math.min(scale, 4) * 1000 + 0.5) / 1000
+    return math.min(scale, 4)
 end
 
 local function describe(scale)
     if use_sdk then
-        return string.format("@%s:d3d11vpp=scaling-mode=rtx-sdk:rtx-quality=%d:scale=%.3f", LABEL, quality, scale)
+        return string.format("@%s:d3d11vpp=scaling-mode=rtx-sdk:rtx-quality=%d:scale=%.6f", LABEL, quality, scale)
     end
-    return string.format("@%s:d3d11vpp=scaling-mode=nvidia:scale=%.3f", LABEL, scale)
+    return string.format("@%s:d3d11vpp=scaling-mode=nvidia:scale=%.6f", LABEL, scale)
+end
+
+local function publish()
+    mp.set_property_native("user-data/rtx/level", enabled and quality or 0)
+    mp.set_property_native("user-data/rtx/failed", current and failed or "")
 end
 
 local function apply()
@@ -45,20 +51,37 @@ local function apply()
     if not scale then
         if current then mp.commandv("vf", "remove", "@" .. LABEL) end
         current = nil
+        publish()
         return
     end
     if describe(scale) == current then return end
     -- A szűrő miatti méretváltás ne méretezze át az ablakot.
     mp.set_property_native("auto-window-resize", false)
     -- Azonos címkével a "vf add" helyben cseréli a régi szűrőt.
+    failed = nil
     local ok = mp.commandv("vf", "add", describe(scale))
     if not ok and use_sdk then
         use_sdk = false
         mp.msg.warn("Az RTX Video SDK nem indult el, a driver felskálázását használom.")
         ok = mp.commandv("vf", "add", describe(scale))
     end
+    if ok and not use_sdk then failed = "driver" end
     current = ok and describe(scale) or nil
+    publish()
 end
+
+-- A szűrő a hibáit csak naplózza, ezért onnan tudjuk meg, mi fut valójában.
+mp.enable_messages("warn")
+mp.register_event("log-message", function(e)
+    if e.text:find("using the driver's upscaler", 1, true) then
+        failed = "driver"
+    elseif e.text:find("Disabling filter " .. LABEL, 1, true) then
+        failed = "ki"
+    else
+        return
+    end
+    publish()
+end)
 
 -- Átméretezés közben ne épüljön újra a szűrő minden képpontnál.
 local function schedule()
@@ -68,9 +91,11 @@ end
 
 local function show()
     local scale, reason = wanted_scale()
-    if current then
+    if current and failed == "ki" then
+        mp.osd_message("RTX: KI – a szűrő hibára futott")
+    elseif current then
         mp.osd_message(string.format("RTX: BE (%.2f×, %s)", scale,
-            use_sdk and "minőség: " .. QUALITY[quality] or "driver"))
+            failed and "tartalék: az illesztőprogram skáláz" or "minőség: " .. QUALITY[quality]))
     else
         mp.osd_message("RTX: KI – " .. (reason or "a szűrő nem indult el"))
     end
@@ -81,10 +106,6 @@ mp.observe_property("osd-dimensions", "native", schedule)
 mp.register_event("end-file", function()
     mp.set_property_native("auto-window-resize", true)
 end)
-
-local function publish()
-    mp.set_property_native("user-data/rtx/level", enabled and quality or 0)
-end
 
 local function save()
     local out = io.open(STORE, "w")

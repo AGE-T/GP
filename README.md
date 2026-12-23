@@ -44,8 +44,9 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 - **Folytatás és megnézett jelölés**: tudja, hol tartasz, és a sorozatot a következő résznél nyitja meg. Csak a gépeden tárolja.
 - **Más borító**: ha egy találat téves vagy hiányzik, kézzel is kiválaszthatod.
 - **Korábbi videók** a nyitóképernyőről és a lejátszási lista mellől.
-- **Azonnali indulás**: az SDK kb. 4-5 másodpercig tölt be a háttérben, a kép közben is megy.
-- **Tartalék megoldás**: ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.
+- **Azonnali indulás**: az SDK kb. 4-8 másodpercig tölt be a háttérben, a kép addig sima skálázással megy.
+- **Tartalék megoldás**: ha az SDK nem indul el, vagy lejátszás közben hibázik, a driver beépített RTX-felskálázása veszi át, és a Beállítások ezt jelzi is.
+- **Csíkmentesítés**: a váltottsoros (régi tévés, DVD-s) videókat automatikusan felismeri és kisimítja.
 
 ## HDR és Dolby Vision
 
