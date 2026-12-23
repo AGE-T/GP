@@ -1,0 +1,14 @@
+# Fordítás és kész program
+/build/
+/GuineoPlayer/
+# Az NVIDIA SDK nem kerülhet a repóba
+*.dll
+*.lib
+*.exe
+*.zip
+/sdk/
+# Felhasználói állapot
+/portable_config/cache/
+/portable_config/watch_later/
+/portable_config/panel.conf
+/portable_config/rtx-minoseg.txt

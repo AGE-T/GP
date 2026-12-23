@@ -1,0 +1,113 @@
+-- RTX-felskálázás az RTX Video SDK-val: a videót a GPU az ablak méretére skálázza.
+-- Ha a videó legalább akkora, mint az ablak, vagy HDR-es, a szűrő kimarad.
+-- Ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.
+local LABEL = "rtx"
+local QUALITY = { "takarékos", "kiegyensúlyozott", "szép", "legszebb" }
+local STORE = mp.command_native({ "expand-path", "~~home/rtx-minoseg.txt" })
+
+local enabled = true
+local use_sdk = true
+local quality = 4
+local current = nil   -- a most beállított szűrő leírása, nil = nincs
+local timer = nil
+
+local f = io.open(STORE, "r")
+if f then
+    local q = tonumber(f:read("*l") or "")
+    if q and QUALITY[q] then quality = q end
+    enabled = f:read("*l") ~= "ki"
+    f:close()
+end
+
+local function wanted_scale()
+    if not enabled then return nil, "kikapcsolva" end
+    local p = mp.get_property_native("video-dec-params")
+    local d = mp.get_property_native("osd-dimensions")
+    if not p or not p.w or not d or d.w == 0 then return nil, "nincs videó" end
+    if p.gamma == "pq" or p.gamma == "hlg" then return nil, "HDR videónál nem fut" end
+
+    local w, h = p.dw or p.w, p.dh or p.h
+    if (p.rotate or 0) % 180 == 90 then w, h = h, w end
+    local scale = math.min(d.w / w, d.h / h)
+    if scale <= 1.02 then return nil, "nem kell, a videó kitölti az ablakot" end
+    return math.floor(math.min(scale, 4) * 1000 + 0.5) / 1000
+end
+
+local function describe(scale)
+    if use_sdk then
+        return string.format("@%s:d3d11vpp=scaling-mode=rtx-sdk:rtx-quality=%d:scale=%.3f", LABEL, quality, scale)
+    end
+    return string.format("@%s:d3d11vpp=scaling-mode=nvidia:scale=%.3f", LABEL, scale)
+end
+
+local function apply()
+    local scale = wanted_scale()
+    if not scale then
+        if current then mp.commandv("vf", "remove", "@" .. LABEL) end
+        current = nil
+        return
+    end
+    if describe(scale) == current then return end
+    -- A szűrő miatti méretváltás ne méretezze át az ablakot.
+    mp.set_property_native("auto-window-resize", false)
+    -- Azonos címkével a "vf add" helyben cseréli a régi szűrőt.
+    local ok = mp.commandv("vf", "add", describe(scale))
+    if not ok and use_sdk then
+        use_sdk = false
+        mp.msg.warn("Az RTX Video SDK nem indult el, a driver felskálázását használom.")
+        ok = mp.commandv("vf", "add", describe(scale))
+    end
+    current = ok and describe(scale) or nil
+end
+
+-- Átméretezés közben ne épüljön újra a szűrő minden képpontnál.
+local function schedule()
+    if timer then timer:kill() end
+    timer = mp.add_timeout(0.3, apply)
+end
+
+local function show()
+    local scale, reason = wanted_scale()
+    if current then
+        mp.osd_message(string.format("RTX: BE (%.2f×, %s)", scale,
+            use_sdk and "minőség: " .. QUALITY[quality] or "driver"))
+    else
+        mp.osd_message("RTX: KI – " .. (reason or "a szűrő nem indult el"))
+    end
+end
+
+mp.observe_property("video-dec-params", "native", schedule)
+mp.observe_property("osd-dimensions", "native", schedule)
+mp.register_event("end-file", function()
+    mp.set_property_native("auto-window-resize", true)
+end)
+
+local function publish()
+    mp.set_property_native("user-data/rtx/level", enabled and quality or 0)
+end
+
+local function save()
+    local out = io.open(STORE, "w")
+    if out then out:write(quality, "\n", enabled and "be" or "ki", "\n"); out:close() end
+end
+
+mp.add_key_binding(nil, "toggle", function()
+    enabled = not enabled
+    save()
+    publish()
+    apply()
+    show()
+end)
+
+-- A panel csúszkája: 0 = ki, 1-4 = minőség.
+mp.register_script_message("set-level", function(n)
+    n = tonumber(n)
+    if not n or n < 0 or n > #QUALITY then return end
+    enabled = n > 0
+    if enabled then quality = n end
+    save()
+    publish()
+    schedule()
+end)
+
+publish()
