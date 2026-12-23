@@ -50,6 +50,7 @@ A kész lejátszó a `GuineoPlayer` mappába kerül, telepíteni nem kell: indí
 |---|---|
 | `build.ps1` | Letölti a fordítókörnyezetet és az mpv-t, lefordít mindent, összerakja a lejátszót |
 | `src/patch_mpv.py` | Az mpv módosításai: `scaling-mode=rtx-sdk` a `d3d11vpp` szűrőben, név és kezdőképernyő |
+| `src/logo.ass` | A Guineo-logó vektorosan, a nyitóképernyőhöz |
 | `src/rtx_bridge.cpp` | Vékony DLL az mpv és az RTX Video SDK között |
 | `portable_config/` | Beállítások és a kezelőfelület (Lua) |
 

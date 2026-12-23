@@ -219,8 +219,16 @@ changes[path] = src
 
 path = root / "player/lua/osc.lua"
 src = path.read_text(encoding="utf-8")
+logo = (pathlib.Path(__file__).parent / "logo.ass").read_text(encoding="utf-8").splitlines()
+a, b = src.index("local logo_lines = {"), src.index("local santa_hat_lines = {")
+src = src[:a] + "local logo_lines = {\n" + "".join(f"    [[{line}]],\n" for line in logo) + "}\n\n" + src[b:]
+# A logó 130 egység a 360 magas vásznon, a szöveggel együtt középre igazítva.
+rep("(display_w - 1800 / 32) / 2, (display_h - 1800 / 32) / 2",
+    "(display_w - 130) / 2, (display_h - 130 - 50) / 2")
+rep("is_december and not user_opts.greenandgrumpy", "false")  # a sapka az mpv ikonjára való
+rep("icon_y + 65", "icon_y + 130 + 12")
 rep('"Drop files or URLs to play here."',
-    '"{\\\\b1}GUINEO PLAYER{\\\\b0}\\\\NHúzz ide egy videót, vagy kattints a megnyitáshoz"')
+    '"{\\\\b1}GUINEO PLAYER{\\\\b0}\\\\N{\\\\fs14}Húzz ide egy videót, vagy kattints a megnyitáshoz"')
 changes[path] = src
 
 # Csak akkor írunk, ha minden horgony megvolt.
