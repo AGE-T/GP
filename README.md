@@ -1,7 +1,38 @@
+<div align="center">
+
 # GUINEO PLAYER
 
-Minimalista videólejátszó Windowsra, amely az NVIDIA RTX kártya AI-felskálázásával (RTX Video Super Resolution) javítja a képet. Az [mpv](https://mpv.io) lejátszóra épül, és az NVIDIA RTX Video SDK-t használja.
+**Minimalista videólejátszó Windowsra, RTX-képjavítással és saját filmtárral**
 
+[![Támogatás](https://img.shields.io/badge/%E2%98%95%20T%C3%A1mogasd%20a%20GUINEO%20PLAYERT-5%20%E2%82%AC-ff8c3c?style=for-the-badge&logo=revolut&logoColor=white&labelColor=141414)](https://revolut.me/hojsz?currency=EUR&amount=500&note=5eur)
+
+![Filmtár borítókkal](kepek/filmek.png)
+
+</div>
+
+Az NVIDIA RTX kártya AI-felskálázásával (RTX Video Super Resolution) javítja a képet, és egy helyre gyűjti a filmjeidet és sorozataidat. Az [mpv](https://mpv.io) lejátszóra épül, és az NVIDIA RTX Video SDK-t használja.
+
+## Képernyőképek
+
+| | |
+|:---:|:---:|
+| ![Adatlap](kepek/adatlap.png)<br>**Adatlap** leírással, folytatással | ![Sorozat](kepek/sorozat.png)<br>**Sorozatok** évadokkal, a megnézett részek jelölve |
+| ![Folytatás](kepek/folytatas.png)<br>**Folytatás**: a félbehagyott videók egy kattintásra | ![Képminőség](kepek/minoseg.png)<br>**Képminőség** egyetlen csúszkával |
+| ![Lejátszási lista](kepek/lista.png)<br>**Lejátszási lista** nagy, légegérbarát sorokkal | ![Nyitóképernyő](kepek/nyito.png)<br>**Nyitóképernyő** |
+
+<sub>A képeken látható filmek, sorozatok és borítók kitaláltak.</sub>
+
+<div align="center">
+
+## ☕ Tetszik? Támogasd!
+
+A GUINEO PLAYER ingyenes. Ha örömöd leled benne, hívj meg egy kávéra:
+
+[![Hívj meg egy kávéra a Revoluton](https://img.shields.io/badge/H%C3%ADvj%20meg%20egy%20k%C3%A1v%C3%A9ra-5%20%E2%82%AC-ff8c3c?style=for-the-badge&logo=revolut&logoColor=white&labelColor=141414)](https://revolut.me/hojsz?currency=EUR&amount=500&note=5eur)
+
+A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fiók nem kell hozzá.
+
+</div>
 ## Funkciók
 
 - **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
@@ -9,6 +40,8 @@ Minimalista videólejátszó Windowsra, amely az NVIDIA RTX kártya AI-felskál�
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
 - **Filmtár**: a megadott mappák minden videója Filmek, Sorozatok és Egyéb füleken, kereséssel. A lista mindig a mappák aktuális tartalma.
 - **Borítók és leírások** a TMDB-ről, saját ingyenes kulccsal (Filmtár → mappa ikon → TMDB-kulcs). Kulcs nélkül a filmtár borítók nélkül működik. A címek elmennek a TMDB-nek, a videók nem. *This product uses the TMDB API but is not endorsed or certified by TMDB.*
+- **Folytatás és megnézett jelölés**: tudja, hol tartasz, és a sorozatot a következő résznél nyitja meg. Csak a gépeden tárolja.
+- **Más borító**: ha egy találat téves vagy hiányzik, kézzel is kiválaszthatod.
 - **Korábbi videók** a nyitóképernyőről és a lejátszási lista mellől.
 - **Azonnali indulás**: az SDK kb. 4-5 másodpercig tölt be a háttérben, a kép közben is megy.
 - **Tartalék megoldás**: ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.

@@ -1,8 +1,9 @@
 # TMDB data and posters for the library (called by scripts/filmtar.lua).
 # ASCII only: Windows PowerShell 5.1 would misread UTF-8 without a BOM.
 # Input: JSON list of { id, kind = movie|tv, title, year, seasons }.
+# With -Search: { kind, query } in, <Out>\talalatok.json out, for picking a title by hand.
 # Output: <Out>\<id>.json and <Out>\<id>.bgra; prints one status word.
-param([string]$Request, [string]$Out, [string]$KeyFile,
+param([string]$Request, [string]$Out, [string]$KeyFile, [switch]$Search,
       [string]$Api = 'https://api.themoviedb.org/3', [string]$Img = 'https://image.tmdb.org/t/p/w342')
 
 $ErrorActionPreference = 'Stop'
@@ -92,10 +93,15 @@ function Save-Poster([string]$posterPath, [string]$file) {
 
 function Save-Item($item) {
     $o = [ordered]@{ found = $false; time = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
-    $hit = Find-Match $item
+    # An id chosen by hand or found earlier is kept.
+    $hit = if ($item.tmdb) { [pscustomobject]@{ id = $item.tmdb } } else { Find-Match $item }
+    if ($item.manual) { $o.manual = $true }
+    $hu = $null
     if ($hit) {
         $path = "$($item.kind)/$($hit.id)"
         $hu = Get-Tmdb $path 'language=hu-HU'
+    }
+    if ($hu) {
         $en = Get-Tmdb $path 'language=en-US'
         $o.found = $true
         $o.tmdb = $hit.id
@@ -129,7 +135,18 @@ function Save-Item($item) {
 
 try {
     $list = [IO.File]::ReadAllText($Request) | ConvertFrom-Json
-    foreach ($item in @($list)) { Save-Item $item }
+    if ($Search) {
+        $res = @((Get-Tmdb "search/$($list.kind)" ('language=hu-HU&include_adult=false&query=' + [Uri]::EscapeDataString($list.query))).results)
+        $found = @(foreach ($r in $res) {
+            if (-not $r) { continue }
+            if ($list.kind -eq 'movie') { $t = $r.title; $n = $r.original_title; $d = $r.release_date } else { $t = $r.name; $n = $r.original_name; $d = $r.first_air_date }
+            $y = if ("$d" -match '^(\d{4})') { [int]$Matches[1] } else { 0 }
+            [ordered]@{ id = $r.id; title = "$t"; original = "$n"; year = $y; overview = "$($r.overview)" }
+        })
+        [IO.File]::WriteAllText((Join-Path $Out 'talalatok.json'), (@{ results = $found } | ConvertTo-Json -Depth 4 -Compress), $utf8)
+    } else {
+        foreach ($item in @($list)) { Save-Item $item }
+    }
     'ok'
 } catch {
     # Never print the exception itself: the address may contain the key.

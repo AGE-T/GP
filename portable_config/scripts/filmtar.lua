@@ -5,20 +5,24 @@ package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" 
 local R = require "rajz"
 local scanner = require "felismer"
 local data = require "adatok"
+local state = require "allapot"
 local I, box, text, zone, button, clamp = R.icons, R.box, R.text, R.zone, R.button, R.clamp
 
 local STORE = mp.command_native({ "expand-path", "~~home/filmtar-mappak.txt" })
 local TOP, FOOT, SIDE = 96, 46, 40        -- fejléc, lábléc, oldalmargó
 local CARD_W, CARD_H, GAP, ROW = 290, 134, 12, 68
-local TABS = { { "movies", "Filmek" }, { "series", "Sorozatok" }, { "other", "Egyéb" } }
+local TABS = { { "resume", "Folytatás" }, { "movies", "Filmek" }, { "series", "Sorozatok" }, { "other", "Egyéb" } }
 
 local open_, idle = false, false
 local lib, scanning = nil, false
 local tab, by_time, query = "movies", false, ""
-local page = "grid"                       -- "grid", "movie", "series" vagy "folders"
+local page = "grid"                       -- "grid", "movie", "series", "match" vagy "folders"
 local sel, top = 1, 1                     -- kijelölt elem, legfelső látható sor
 local series, season, grid_pos
 local movie
+local match                               -- kézi borítóválasztás: { item, from, query, list, busy }
+local first_scan = true
+local ACCENT = "3C8CFF"
 local posters = {}                        -- a képernyőn lévő borítók, hely szerint
 local items = {}
 local pressed
@@ -61,18 +65,26 @@ local function fold(s) return (s:lower():gsub("[\195\197][\128-\191]", FOLD)) en
 local function refresh()
     items = {}
     if not lib then return end
+    lib.resume = state.resume(lib)
     if query ~= "" then
-        -- A keresés mindhárom fülön egyszerre keres, a fájlnevekben is.
-        local q = fold(query)
-        for _, t in ipairs(TABS) do
-            for _, it in ipairs(lib[t[1]]) do
+        -- Minden fülön egyszerre keres a címekben. A fájlnév csak akkor számít, ha
+        -- címre nincs találat, különben a "ray" minden BluRay kiadást kiadna.
+        local q, by_name = fold(query), {}
+        for _, t in ipairs({ "movies", "series", "other" }) do
+            for _, it in ipairs(lib[t]) do
                 local d = data.get(it)
-                if fold(it.title .. " " .. (d and d.title or "") .. " " .. (it.name or "")):find(q, 1, true) then items[#items + 1] = it end
+                if fold(it.title .. " " .. (d and d.title or "")):find(q, 1, true) then
+                    items[#items + 1] = it
+                elseif it.name and fold(it.name):find(q, 1, true) then
+                    by_name[#by_name + 1] = it
+                end
             end
         end
+        if #items == 0 then items = by_name end
     else
         for _, it in ipairs(lib[tab]) do items[#items + 1] = it end
     end
+    if tab == "resume" and query == "" then return end      -- ez idő szerint rendezett
     table.sort(items, function(a, b)
         if by_time and a.time ~= b.time then return a.time > b.time end
         local x, y = fold(a.title), fold(b.title)
@@ -106,6 +118,12 @@ local function scan()
             if not series and page == "series" then page, sel, top = "grid", 1, 1 end
         end
         refresh()
+        -- Indulás után a félbehagyott videók legyenek elöl, ha vannak.
+        if first_scan and #lib.resume > 0 and page == "grid" and query == "" then
+            tab, sel, top = "resume", 1, 1
+            refresh()
+        end
+        first_scan = false
         render()
         data.fetch(lib, function() refresh(); render() end)
     end)
@@ -133,13 +151,16 @@ end
 
 ---------------------------------------------------------------- lejátszás
 
-local function start(list, index)
+local function start(list, index, from_start)
     -- A félbehagyott videó helye megmaradjon, amikor másikra váltunk.
     if not idle then mp.command("write-watch-later-config") end
     -- A sorozat részeit mi adjuk meg, a mappa többi videója ne keveredjen közéjük.
     mp.set_property("options/autocreate-playlist", "no")
-    mp.commandv("loadfile", list[index].path, "replace")
-    for i = index + 1, #list do mp.commandv("loadfile", list[i].path, "append") end
+    for i = index, #list do
+        local s = state.get(list[i].path)
+        local pos = s and s.pos and not (from_start and i == index) and s.pos or 0
+        mp.commandv("loadfile", list[i].path, i == index and "replace" or "append", -1, string.format("start=%.1f", pos))
+    end
     mp.set_property_native("pause", false)
     playing, saved.pause = true, false
     close()
@@ -163,7 +184,10 @@ end)
 local function open_series(s)
     grid_pos = { sel, top }
     series, page = s, "series"
-    season, sel, top = s.seasons[1], 1, 1
+    -- A következő résznél nyíljon meg.
+    local e = s.episodes[(state.next(s))] or s.episodes[1]
+    season, sel, top = e.season, 1, 1
+    for i, x in ipairs(season_items()) do if x == e then sel, top = i, math.max(1, i - 2) end end
     render()
 end
 
@@ -173,13 +197,100 @@ local function open_movie(m)
     render()
 end
 
+local function clock(t)
+    t = math.floor(t)
+    if t >= 3600 then return string.format("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) end
+    return string.format("%d:%02d", t / 60, t % 60)
+end
+
+local function mark(list, seen)
+    state.mark(list, seen)
+    refresh()
+    render()
+end
+
+---------------------------------------------------------------- borító kézi javítása
+
+local match_timer
+local function search_match(q)
+    match.query = q
+    if match_timer then match_timer:kill() end
+    match_timer = mp.add_timeout(match.list and 0.8 or 0, function()
+        local m = match
+        if not m or not q:find("%S") then return end
+        m.busy = true
+        render()
+        data.search(m.item, q, function(list, err)
+            -- Közben továbbgépelt vagy kilépett: ez a válasz már nem kell.
+            if match ~= m or m.query ~= q then return end
+            m.busy, m.list, m.error = false, list or {}, err
+            sel, top = 1, 1
+            render()
+        end)
+    end)
+    render()
+end
+
+local function open_match(item)
+    match, page, sel, top = { item = item, from = page }, "match", 1, 1
+    search_match(item.title)
+end
+
+local function leave_match()
+    page, match = match.from, nil
+    sel, top = 1, 1
+    refresh()
+    render()
+end
+
+local function choose(i)
+    local r = match.list and match.list[i]
+    if match.busy or not match.list or i > #match.list + 1 then return end
+    local m = match
+    m.busy = true
+    render()
+    data.choose(m.item, r and r.id, function(out)
+        if match ~= m then return end
+        m.busy = false
+        if out == "ok" then leave_match() else m.error = out; render() end
+    end)
+end
+
+-- Az adatlap gombjai: { ikon, felirat, művelet }
+local function movie_buttons()
+    local s = state.get(movie.path) or {}
+    local b = {}
+    if s.pos then
+        b[1] = { I.play, "Folytatás  " .. clock(s.pos), function() start({ movie }, 1) end }
+        b[2] = { I.again, "Elölről", function() start({ movie }, 1, true) end }
+    else
+        b[1] = { I.play, "Lejátszás", function() start({ movie }, 1) end }
+    end
+    b[#b + 1] = { I.check, s.seen and "Mégsem láttam" or "Már láttam", function() mark({ movie }, not s.seen) end }
+    b[#b + 1] = { I.picture, "Más borító", function() open_match(movie) end }
+    return b
+end
+
+local covers = false                      -- van TMDB-kulcs, borítós a rács
+
 local function activate(i)
     if page == "grid" then
         local it = items[i]
         if not it then return end
-        if it.kind == "series" then open_series(it) elseif data.get(it) then open_movie(it) else start({ it }, 1) end
+        if it.kind == "resume" then
+            if it.index then start(it.base.episodes, it.index) else start({ it.base }, 1) end
+        elseif it.kind == "series" then
+            open_series(it)
+        elseif it.kind == "movie" and covers then
+            open_movie(it)
+        else
+            start({ it }, 1)
+        end
     elseif page == "movie" then
-        start({ movie }, 1)
+        local b = movie_buttons()[i]
+        if b then b[3]() end
+    elseif page == "match" then
+        choose(i)
     elseif page == "series" then
         -- A kiválasztott rész után a sorozat többi része is sorra kerül.
         local e = season_items()[i]
@@ -187,6 +298,13 @@ local function activate(i)
             if x == e then return start(series.episodes, n) end
         end
     end
+end
+
+local function unresume(it)
+    if not it or it.kind ~= "resume" then return end
+    state.hide(it.hide)
+    refresh()
+    render()
 end
 
 ---------------------------------------------------------------- rajzolás
@@ -214,7 +332,6 @@ local function wrap(s, max, limit)
 end
 
 -- Borítós rács, ha van TMDB-kulcs; az Egyéb fülön nincs mihez borítót keresni.
-local covers = false
 local COVER_W, COVER_H, COVER_ROW = 150, 225, 286
 local function use_covers() return covers and (tab ~= "other" or query ~= "") end
 
@@ -228,7 +345,7 @@ end
 local wanted
 local function poster(d, x, y, w, h)
     local _, k = R.width()
-    wanted[#wanted + 1] = { file = d.file, x = math.floor(x / k + 0.5), y = math.floor(y / k + 0.5),
+    wanted[#wanted + 1] = { file = d.file, version = d.time, x = math.floor(x / k + 0.5), y = math.floor(y / k + 0.5),
                             w = math.floor(w / k + 0.5), h = math.floor(h / k + 0.5) }
 end
 
@@ -237,7 +354,7 @@ local function show_posters()
         local p, old = wanted[i], posters[i]
         if not p then
             mp.commandv("overlay-remove", i - 1)
-        elseif not old or old.file ~= p.file or old.x ~= p.x or old.y ~= p.y or old.w ~= p.w or old.h ~= p.h then
+        elseif not old or old.file ~= p.file or old.version ~= p.version or old.x ~= p.x or old.y ~= p.y or old.w ~= p.w or old.h ~= p.h then
             mp.command_native({ name = "overlay-add", id = i - 1, x = p.x, y = p.y, file = p.file, offset = 0,
                 fmt = "bgra", w = data.W, h = data.H, stride = data.W * 4, dw = p.w, dh = p.h })
         end
@@ -247,7 +364,8 @@ end
 
 -- Oldal adatai: elemszám, elem soronként, látható sorok
 local function layout()
-    if page == "movie" then return 1, 1, 1 end
+    if page == "movie" then local n = #movie_buttons() return n, n, 1 end
+    if page == "match" then return match.list and #match.list + 1 or 0, 1, 7 end
     if page == "grid" and use_covers() then return #items, columns(), 2 end
     if page == "grid" then return #items, columns(), 3 + (CARD_H * 4 + GAP * 3 <= R.H - TOP - FOOT and 1 or 0) end
     if page == "series" then return #season_items(), 1, data.get(series) and 6 or 7 end
@@ -260,6 +378,47 @@ local function scroll(n)
     render()
 end
 
+-- Kártya alsó sora
+local function info_of(it)
+    if it.kind == "resume" then
+        local t = {}
+        if it.episode then t[1] = string.format("%d×%02d", it.episode.season, it.episode.episode) end
+        t[#t + 1] = it.state and math.max(1, math.ceil((it.state.dur - it.state.pos) / 60)) .. " perc" or "új rész"
+        return table.concat(t, "  ·  "), false
+    elseif it.kind == "series" then
+        local n = 0
+        for _, e in ipairs(it.episodes) do
+            local s = state.get(e.path)
+            if s and s.seen then n = n + 1 end
+        end
+        local all = #it.episodes
+        return n > 0 and n < all and string.format("%d / %d rész", n, all) or all .. " rész", n == all
+    end
+    local t = {}
+    if it.year then t[#t + 1] = tostring(it.year) end
+    if it.quality then t[#t + 1] = it.quality end
+    if it.note then t[#t + 1] = it.note end
+    local s = state.get(it.path)
+    return table.concat(t, "  ·  "), s and s.seen
+end
+
+local function progress(s, x, y, w)
+    if not s or not s.pos then return end
+    box(x, y, x + w, y + 5, "707070", 0, 0)
+    box(x, y, x + math.max(4, w * s.pos / s.dur), y + 5, ACCENT, 0, 0)
+end
+
+-- Jobb alsó sarok: levétel a Folytatásról, vagy a megnézett jel
+local function corner(it, i, x, y, seen)
+    if it.kind == "resume" then
+        if i ~= sel then return end
+        local hover = zone("un" .. i, x - 34, y - 18, x + 4, y + 18, function() unresume(it) end)
+        text(x - 13, y, 5, 19, I.close, { icon = true, alpha = hover and 0 or 0x60 })
+    elseif seen then
+        text(x - 9, y, 5, 18, I.check, { icon = true, color = ACCENT })
+    end
+end
+
 local function draw_card(it, i, x, y, w)
     zone("item" .. i, x, y, x + w, y + CARD_H, function() activate(i) end)
     box(x, y, x + w, y + CARD_H, "FFFFFF", i == sel and 0xA8 or 0xE4, 10)
@@ -267,23 +426,17 @@ local function draw_card(it, i, x, y, w)
     for n, line in ipairs(wrap(it.title, math.floor((w - 32) / 14.5))) do
         text(x + 16, y + 14 + (n - 1) * 32, 7, 28, line, { bold = true, clip = clip })
     end
-    local info = {}
-    if it.kind == "series" then
-        info[1] = #it.seasons > 1 and #it.seasons .. " évad" or it.seasons[1] .. ". évad"
-        info[2] = #it.episodes .. " rész"
-    else
-        if it.year then info[#info + 1] = tostring(it.year) end
-        if it.quality then info[#info + 1] = it.quality end
-        if it.note then info[#info + 1] = it.note end
-    end
-    text(x + 16, y + CARD_H - 14, 1, 21, table.concat(info, "  ·  "), { alpha = 0x50, clip = clip })
+    local info, seen = info_of(it)
+    text(x + 16, y + CARD_H - 14, 1, 21, info, { alpha = 0x50, clip = { x + 16, y, x + w - 44, y + CARD_H } })
+    progress(it.kind == "resume" and it.state or it.path and state.get(it.path), x + 16, y + CARD_H - 8, w - 32)
+    corner(it, i, x + w - 12, y + CARD_H - 26, seen)
 end
 
 -- Borítós kártya; borító nélkül a cím kerül a kép helyére.
 local function draw_cover(it, i, x, y)
     zone("item" .. i, x - 6, y - 4, x + COVER_W + 6, y + COVER_ROW - 8, function() activate(i) end)
     if i == sel then box(x - 6, y - 6, x + COVER_W + 6, y + COVER_H + 6, "FFFFFF", 0x20, 6) end
-    local d = data.get(it)
+    local d = data.get(it.base or it)
     if d and d.file then
         poster(d, x, y, COVER_W, COVER_H)
     else
@@ -292,15 +445,15 @@ local function draw_cover(it, i, x, y)
             text(x + 10, y + 12 + (n - 1) * 27, 7, 22, line, { bold = true, clip = { x + 8, y, x + COVER_W - 4, y + COVER_H } })
         end
     end
-    local info = it.kind == "series" and #it.episodes .. " rész"
-        or table.concat({ it.year or "", it.quality or "" }, it.year and it.quality and "  ·  " or "")
-    local clip = { x, y, x + COVER_W, y + COVER_ROW }
-    text(x, y + COVER_H + 8, 7, 20, it.title, { bold = i == sel, clip = clip })
-    text(x, y + COVER_H + 31, 7, 17, info, { alpha = 0x60, clip = clip })
+    local info, seen = info_of(it)
+    progress(it.kind == "resume" and it.state or it.path and state.get(it.path), x, y + COVER_H + 1, COVER_W)
+    text(x, y + COVER_H + 8, 7, 20, it.title, { bold = i == sel, clip = { x, y, x + COVER_W, y + COVER_ROW } })
+    text(x, y + COVER_H + 31, 7, 17, info, { alpha = 0x60, clip = { x, y, x + COVER_W - 28, y + COVER_ROW } })
+    corner(it, i, x + COVER_W, y + COVER_H + 40, seen)
 end
 
 local function tab_label(t)
-    return lib and string.format("%s  %d", t[2], #lib[t[1]]) or t[2]
+    return lib and string.format("%s  %d", t[2], #(lib[t[1]] or {})) or t[2]
 end
 
 local function set_tab(name)
@@ -310,6 +463,7 @@ local function set_tab(name)
 end
 
 local function set_query(q)
+    if page == "match" then return search_match(q) end
     if page ~= "grid" then return end
     query, sel, top = q, 1, 1
     refresh()
@@ -317,6 +471,7 @@ local function set_query(q)
 end
 
 local function back()
+    if page == "match" then return leave_match() end
     if page ~= "grid" then
         page = "grid"
         sel, top = unpack(grid_pos or { 1, 1 })
@@ -332,15 +487,17 @@ end
 local function draw_header(sw)
     local x, y = SIDE, 24
     if page == "grid" and query == "" then
+        local w = math.min(200, (sw - 2 * SIDE - 316) / #TABS - 8)
         for _, t in ipairs(TABS) do
-            R.tab("tab_" .. t[1], x, y, 200, tab_label(t), tab == t[1], function() set_tab(t[1]) end)
-            x = x + 208
+            R.tab("tab_" .. t[1], x, y, w, tab_label(t), tab == t[1], function() set_tab(t[1]) end)
+            x = x + w + 8
         end
     else
         button("back", x, y, x + 130, y + 50, I.back, "Vissza", back)
         local title = page == "series" and series.title or page == "movie" and movie.title or page == "folders" and "Filmtár mappái"
+            or page == "match" and "Melyik ez?   " .. match.query .. "_"
             or string.format("„%s”  –  %d találat", query, #items)
-        text(x + 150, y + 25, 4, 32, title, { bold = true, clip = { x + 150, 0, sw - (page == "folders" and 600 or page == "grid" and 420 or 110), TOP } })
+        text(x + 150, y + 25, 4, 32, title, { bold = true, clip = { x + 150, 0, sw - (page == "folders" and 600 or page == "series" and 520 or page == "grid" and 420 or 110), TOP } })
     end
     x = sw - SIDE
     button("close", x - 50, y, x, y + 50, I.close, nil, function() close() end)
@@ -355,6 +512,16 @@ local function draw_header(sw)
             refresh()
             render()
         end)
+    elseif page == "series" then
+        local list, all = season_items(), true
+        for _, e in ipairs(list) do
+            local s = state.get(e.path)
+            all = all and s ~= nil and s.seen == true
+        end
+        button("season_seen", x - 312, y, x - 62, y + 50, I.check, all and "Évad: nem láttam" or "Évad: láttam", function() mark(list, not all) end)
+        if covers then
+            button("match", x - 500, y, x - 324, y + 50, I.picture, "Más borító", function() open_match(series) end)
+        end
     elseif page == "folders" then
         button("add", x - 312, y, x - 62, y + 50, I.add, "Mappa hozzáadása", add_folder)
         button("key", x - 542, y, x - 324, y + 50, I.picture, covers and "TMDB-kulcs" or "Borítók bekapcs.", function()
@@ -422,8 +589,7 @@ local function facts(d, it)
 end
 
 local function draw_movie(sw)
-    local d = data.get(movie)
-    if not d then page = "grid" return draw_grid(sw) end
+    local d = data.get(movie) or {}
     local x, w = SIDE + 380, sw - 2 * SIDE - 380
     if d.file then poster(d, SIDE, TOP + 10, 340, 510) else x, w = SIDE, sw - 2 * SIDE end
     local y = TOP + 6
@@ -432,9 +598,18 @@ local function draw_movie(sw)
         y = y + 50
     end
     text(x, y, 7, 23, facts(d, movie), { alpha = 0x40, clip = { x, y, x + w, y + 40 } })
-    button("item1", x, y + 48, x + 230, y + 116, I.play, "Lejátszás", function() activate(1) end)
-    y = y + 142
-    for n, line in ipairs(wrap(d.overview or "", math.floor(math.min(w, 1000) / 11.6), 11)) do
+    y = y + 46
+    progress(state.get(movie.path), x, y - 8, 300)
+    local bx = x
+    for i, b in ipairs(movie_buttons()) do
+        local bw = 78 + length(b[2]) * 12.5
+        if bx > x and bx + bw > x + w then bx, y = x, y + 72 end
+        if i == sel then box(bx - 3, y + 1, bx + bw + 3, y + 67, "FFFFFF", 0x30, 10) box(bx, y + 4, bx + bw, y + 64, "202020", 0, 8) end
+        button("item" .. i, bx, y + 4, bx + bw, y + 64, b[1], b[2], function() activate(i) end)
+        bx = bx + bw + 12
+    end
+    y = y + 92
+    for n, line in ipairs(wrap(d.overview or "", math.floor(math.min(w, 1000) / 11.6), math.floor((R.H - FOOT - y) / 34))) do
         text(x, y + (n - 1) * 34, 7, 25, line, { alpha = 0x18 })
     end
 end
@@ -467,9 +642,42 @@ local function draw_series(sw)
     draw_rows(sw, y0 + 60, #list, select(3, layout()), function(i, y, x2)
         local e, cy = list[i], y + ROW / 2
         text(left + 40, cy, 5, 26, tostring(e.episode), { bold = true, alpha = 0x30 })
-        text(left + 84, cy, 4, 27, names[tostring(e.episode)] or e.episode_title or e.episode .. ". rész", { clip = { left + 84, y, x2 - 130, y + ROW } })
-        if e.quality then text(x2 - 20, cy, 6, 21, e.quality, { alpha = 0x60 }) end
+        text(left + 84, cy, 4, 27, names[tostring(e.episode)] or e.episode_title or e.episode .. ". rész", { clip = { left + 84, y, x2 - 170, y + ROW } })
+        if e.quality then text(x2 - 70, cy, 6, 21, e.quality, { alpha = 0x60 }) end
+        local s = state.get(e.path)
+        progress(s, left + 84, y + ROW - 10, 220)
+        -- Pipa: láttam; a kijelölt sorban kattintással kapcsolható.
+        if i == sel then
+            local hover = zone("seen" .. i, x2 - 58, y + 6, x2 - 6, y + ROW - 6, function() mark({ e }, not (s and s.seen)) end)
+            if hover then box(x2 - 58, y + 8, x2 - 6, y + ROW - 8, "FFFFFF", 0xC0, 8) end
+        end
+        if s and s.seen then
+            text(x2 - 32, cy, 5, 24, I.check, { icon = true, color = ACCENT })
+        elseif i == sel then
+            text(x2 - 32, cy, 5, 24, I.check, { icon = true, alpha = 0x90 })
+        end
     end, left)
+end
+
+local function draw_match(sw)
+    if match.error then
+        text(sw / 2, 340, 5, 26, "Nem sikerült elérni a TMDB-t", { color = "50B0FF" })
+    elseif not match.list then
+        text(sw / 2, 340, 5, 26, "Keresés…", { alpha = 0x40 })
+    end
+    if not match.list then return end
+    draw_rows(sw, TOP, #match.list + 1, 7, function(i, y, x2)
+        local r = match.list[i]
+        local clip = { SIDE + 20, y, x2 - 20, y + ROW }
+        if not r then
+            text(SIDE + 20, y + ROW / 2, 4, 25, "Egyik sem: maradjon borító nélkül", { alpha = 0x30 })
+            return
+        end
+        local name = r.title .. (r.year > 0 and "  (" .. r.year .. ")" or "")
+        if r.original ~= r.title then name = name .. "   ·   " .. r.original end
+        text(SIDE + 20, y + 8, 7, 26, name, { bold = true, clip = clip })
+        text(SIDE + 20, y + 38, 7, 19, r.overview ~= "" and r.overview or "Nincs magyar leírás", { alpha = 0x60, clip = clip })
+    end)
 end
 
 local function draw_folders(sw)
@@ -499,6 +707,8 @@ local function draw_footer(sw)
         text(SIDE, y, 4, 20, "A borítók letöltése megszakadt. F5: újra", { color = "50B0FF" })
     elseif data.busy then
         text(SIDE, y, 4, 20, string.format("Borítók és leírások letöltése, még %d cím…", data.left), { alpha = 0x40 })
+    elseif page == "match" then
+        text(SIDE, y, 4, 20, match.busy and "Egy pillanat…" or "Ha nincs a listán, írd át a címet", { alpha = 0x40 })
     elseif page == "folders" then
         text(SIDE, y, 4, 20, "A törlés csak a filmtárból veszi ki a mappát, a videók megmaradnak", { alpha = 0x70 })
         text(sw - SIDE, y, 6, 15, "This product uses the TMDB API but is not endorsed or certified by TMDB.", { alpha = 0x70 })
@@ -522,13 +732,16 @@ render = function()
         draw_folders(sw)
     elseif page == "movie" then
         draw_movie(sw)
+    elseif page == "match" then
+        draw_match(sw)
     elseif page == "series" then
         draw_series(sw)
     elseif #folders == 0 then
         text(sw / 2, 310, 5, 28, "A filmtár még üres", { bold = true })
         button("first", sw / 2 - 130, 350, sw / 2 + 130, 410, I.add, "Mappa hozzáadása", add_folder)
     elseif #items == 0 and not scanning then
-        text(sw / 2, 340, 5, 28, query ~= "" and "Nincs találat" or "Itt most nincs semmi", { alpha = 0x40 })
+        text(sw / 2, 340, 5, 28, query ~= "" and "Nincs találat"
+            or tab == "resume" and "Itt jelennek meg a félbehagyott videóid" or "Itt most nincs semmi", { alpha = 0x40 })
     else
         draw_grid(sw)
     end
@@ -542,7 +755,7 @@ end
 local function move(dx, dy)
     local count, per, rows = layout()
     if count == 0 then return end
-    if page == "grid" then
+    if page == "grid" or page == "movie" then
         local n = sel + dx + dy * per
         -- Lefelé a csonka utolsó sorba is át lehet lépni.
         if dy > 0 and n > count and math.ceil(sel / per) < math.ceil(count / per) then n = count end
@@ -580,16 +793,20 @@ local KEYS = {
     { "ENTER", function() activate(sel) end }, { "KP_ENTER", function() activate(sel) end },
     { "ESC", back }, { "MBTN_BACK", back }, { "HOMEPAGE", function() close() end },
     { "BS", function()
-        if page ~= "grid" then back() elseif query ~= "" then set_query((query:gsub("[%z\1-\127\194-\244][\128-\191]*$", ""))) end
+        local q = page == "match" and match.query or page == "grid" and query
+        if not q then back() elseif q ~= "" then set_query((q:gsub("[%z\1-\127\194-\244][\128-\191]*$", ""))) end
     end, true },
     { "TAB", function()
         if page ~= "grid" then return end
         for i, t in ipairs(TABS) do if t[1] == tab then return set_tab(TABS[i % #TABS + 1][1]) end end
     end },
+    { "DEL", function() if page == "grid" then unresume(items[sel]) end end },
     { "F5", function() scan() end },
     { "WHEEL_UP", function() scroll(-1) end }, { "WHEEL_DOWN", function() scroll(1) end },
     { "MBTN_LEFT_DBL", function() end }, { "MBTN_RIGHT", back },
-    { "SPACE", function() if query ~= "" then set_query(query .. " ") end end },
+    { "SPACE", function()
+        if page == "match" then set_query(match.query .. " ") elseif query ~= "" then set_query(query .. " ") end
+    end },
 }
 
 close = function()
@@ -612,6 +829,8 @@ open = function()
     if open_ then return end
     open_ = true
     covers = data.has_key()
+    state.sync()
+    refresh()
     mp.set_property_native("user-data/filmtar/open", true)
     saved.drag = mp.get_property_native("window-dragging")
     saved.osc = mp.get_property_native("user-data/osc/visibility") or "auto"
@@ -621,7 +840,9 @@ open = function()
     mp.commandv("script-message-to", "osc", "osc-visibility", "never", "no-osd")
     -- A betűk a keresőbe mennek; a később felvett billentyűk erősebbek nála.
     mp.add_forced_key_binding("any_unicode", "filmtar_text", function(e)
-        if e.event ~= "up" and e.key_text and e.key_text ~= " " then set_query(query .. e.key_text) end
+        if e.event ~= "up" and e.key_text and e.key_text ~= " " then
+            set_query((page == "match" and match.query or query) .. e.key_text)
+        end
     end, { complex = true, repeatable = true })
     for i, k in ipairs(KEYS) do
         mp.add_forced_key_binding(k[1], "filmtar" .. i, k[2], { repeatable = k[3] })

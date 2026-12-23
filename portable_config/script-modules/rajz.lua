@@ -8,7 +8,8 @@ M.icons = { close = "\238\162\187", play = "\238\157\168", add = "\238\156\144",
             gear = "\238\156\147", up = "\238\156\142", down = "\238\156\141",
             back = "\238\156\171", list = "\238\163\189", remove = "\238\157\141",
             history = "\238\160\156", folder = "\238\160\184", library = "\238\162\178",
-            sort = "\238\163\139", picture = "\238\174\159" }
+            sort = "\238\163\139", picture = "\238\174\159",
+            check = "\238\156\190", again = "\238\156\172" }
 
 function M.clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 

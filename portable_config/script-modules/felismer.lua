@@ -77,7 +77,8 @@ local function parse_title(name)
 end
 
 local function quality(name)
-    local s = name:lower()
+    -- Az ékezetes betű is betű: a "Ködváros" közepe nem Dolby Vision (dv).
+    local s = name:lower():gsub("[\128-\255]", "x")
     local q = (s:find("2160p") or s:find("%f[%w]4k%f[%W]")) and "4K" or s:match("%f[%d](%d%d%d%d?p)%f[%W]")
     if s:find("%f[%w]hdr") or s:find("%f[%w]dovi%f[%W]") or s:find("%f[%w]dv%f[%W]") then
         q = (q and q .. " " or "") .. "HDR"
