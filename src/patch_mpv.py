@@ -37,6 +37,13 @@ rep("    UINT output_seq;\n};", """    UINT output_seq;
     ID3D11Texture2D *rtx_in; // source-sized RGB input of the upscaler
 };""")
 
+# Az mpv a képet lefelé, a vágási keretet felfelé kerekítheti; a keret ne lógjon ki a képből.
+rep("""        p->out_params.crop.y1 = lrintf(p->opts->scale * p->out_params.crop.y1);
+""", """        p->out_params.crop.y1 = lrintf(p->opts->scale * p->out_params.crop.y1);
+        p->out_params.crop.x1 = MPMIN(p->out_params.crop.x1, p->out_params.w);
+        p->out_params.crop.y1 = MPMIN(p->out_params.crop.y1, p->out_params.h);
+""")
+
 # A videóprocesszor SDK módban csak RGB-re alakít, a forrás méretében.
 rep("""        .OutputWidth = p->out_params.w,
         .OutputHeight = p->out_params.h,

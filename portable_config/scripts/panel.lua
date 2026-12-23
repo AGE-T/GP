@@ -1,13 +1,12 @@
 -- Lejátszási lista és beállítások a videó felett, az mpv vezérlősávjának
 -- stílusában (áttetsző fekete, fehér szöveg), légegérhez méretezett sorokkal.
-local assdraw = require "mp.assdraw"
+local utils = require "mp.utils"
+package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
+local R = require "rajz"
+local I, box, text, zone, button = R.icons, R.box, R.text, R.zone, R.button
+local width, hit, track, clamp, mouse, H = R.width, R.hit, R.track, R.clamp, R.mouse, R.H
 
-local H = 720                 -- virtuális képmagasság, minden méret ehhez igazodik
 local ROW, HEAD, FOOT, PAD = 68, 72, 76, 20
-local ICON = "{\\fnSegoe Fluent Icons}"
-local I = { close = "\238\162\187", play = "\238\157\168", add = "\238\156\144",
-            gear = "\238\156\147", up = "\238\156\142", down = "\238\156\141",
-            back = "\238\156\171", list = "\238\163\189", remove = "\238\157\141" }
 local LEVELS = {
     { "Kikapcsolva",     "Eredeti kép, RTX-javítás nélkül" },
     { "Takarékos",       "Enyhe javítás, alig terheli a videókártyát" },
@@ -17,15 +16,18 @@ local LEVELS = {
 }
 local STORE = mp.command_native({ "expand-path", "~~home/panel.conf" })
 
+local HISTORY_MAX = 200
 local view = nil              -- nil, "list" vagy "settings"
+local tab = "queue"           -- a lista füle: "queue" (lejátszási lista) vagy "recent"
+local recent = {}             -- korábbi videók, legfrissebb elöl
+local idle = false
 local came_from_list = false
 local sel, top = 1, 1         -- kijelölt sor, legfelső látható sor (1-től)
 local set_sel = 1
 local close_on_play = true
 local pressed, dragging = nil, false
 local saved = {}
-local zones = {}
-local mouse = { x = -1, y = -1 }
+local library = false         -- a filmtár (filmtar.lua) van elöl
 local overlay = mp.create_osd_overlay("ass-events")
 local render, open_view, close
 
@@ -45,62 +47,71 @@ local function store()
     end
 end
 
-local function width()
-    local d = mp.get_property_native("osd-dimensions")
-    if not d or d.h == 0 then return 1280, 1 end
-    return H * d.w / d.h, H / d.h
+---------------------------------------------------------------- korábbi videók
+-- Az mpv naplójából (save-watch-history), soronként egy JSON: time, path, title.
+
+local function history_path()
+    return mp.command_native({ "expand-path", mp.get_property("options/watch-history-path") })
 end
 
-local function playlist() return mp.get_property_native("playlist") or {} end
+local function load_recent()
+    recent = {}
+    local f = io.open(history_path(), "r")
+    if not f then return end
+    local all, seen = {}, {}
+    for line in f:lines() do
+        local e = utils.parse_json(line)
+        if type(e) == "table" and type(e.path) == "string" then all[#all + 1] = e end
+    end
+    f:close()
+    for i = #all, 1, -1 do
+        local e = all[i]
+        if not seen[e.path] and #recent < HISTORY_MAX then
+            seen[e.path] = true
+            recent[#recent + 1] = { filename = e.path, title = e.title }
+        end
+    end
+end
+
+local function forget(path)
+    local f = io.open(history_path(), "r")
+    if not f then return end
+    local keep = {}
+    for line in f:lines() do
+        local e = utils.parse_json(line)
+        if type(e) ~= "table" or e.path ~= path then keep[#keep + 1] = line .. "\n" end
+    end
+    f:close()
+    f = io.open(history_path(), "w")
+    if not f then return end
+    f:write(table.concat(keep))
+    f:close()
+    load_recent()
+end
+
+-- Leválasztott meghajtó vagy törölt fájl. Hálózati útvonalat nem ellenőrzünk,
+-- mert egy alvó gép másodpercekre megakasztaná a felületet.
+local function missing(item)
+    if item.missing == nil then
+        local p = item.filename
+        item.missing = p:match("^%a:[/\\]") ~= nil and utils.file_info(p) == nil
+    end
+    return item.missing
+end
+
+-- Az aktuális fül elemei.
+local function playlist()
+    if tab == "recent" then return recent end
+    return mp.get_property_native("playlist") or {}
+end
 
 local function name_of(item)
     if item.title and item.title ~= "" then return item.title end
-    local _, file = require("mp.utils").split_path(item.filename)
+    local _, file = utils.split_path(item.filename)
     return file ~= "" and file or item.filename
 end
 
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
-
 ---------------------------------------------------------------- rajzolás
-
-local ass
-
-local function box(x1, y1, x2, y2, color, alpha, r)
-    ass:new_event()
-    ass:append(string.format("{\\an7\\pos(0,0)\\bord0\\shad0\\blur0\\1c&H%s&\\1a&H%02X&}", color, alpha))
-    ass:draw_start()
-    ass:round_rect_cw(x1, y1, x2, y2, r or 0)
-    ass:draw_stop()
-end
-
-local function text(x, y, an, size, str, opts)
-    opts = opts or {}
-    ass:new_event()
-    ass:append(string.format("{\\an%d\\pos(%f,%f)\\bord0\\shad0\\blur0\\q2\\fs%d\\1c&H%s&\\1a&H%02X&%s%s}",
-        an, x, y, size, opts.color or "FFFFFF", opts.alpha or 0, opts.bold and "\\b1" or "",
-        opts.clip and string.format("\\clip(%f,%f,%f,%f)", unpack(opts.clip)) or ""))
-    ass:append((opts.icon and ICON or "") .. (opts.icon and str or mp.command_native({ "escape-ass", str })))
-end
-
-local function inside(z) return mouse.x >= z.x1 and mouse.x < z.x2 and mouse.y >= z.y1 and mouse.y < z.y2 end
-
-local function zone(id, x1, y1, x2, y2, action)
-    local z = { id = id, x1 = x1, y1 = y1, x2 = x2, y2 = y2, action = action }
-    zones[#zones + 1] = z
-    return inside(z)
-end
-
-local function button(id, x1, y1, x2, y2, icon, label, action)
-    local hover = zone(id, x1, y1, x2, y2, action)
-    box(x1, y1, x2, y2, "FFFFFF", hover and 0xB0 or 0xE0, 8)
-    local cy = (y1 + y2) / 2
-    if label then
-        text(x1 + 18, cy, 4, 24, icon, { icon = true })
-        text(x1 + 54, cy, 4, 24, label)
-    else
-        text((x1 + x2) / 2, cy, 5, 24, icon, { icon = true })
-    end
-end
 
 local function frame(w, h, title)
     local sw = width()
@@ -108,7 +119,7 @@ local function frame(w, h, title)
     local y1 = (H - h) / 2
     box(x1, y1, x1 + w, y1 + h, "000000", 0x38, 12)
     zone("panel", x1, y1, x1 + w, y1 + h, nil)
-    text(x1 + PAD, y1 + HEAD / 2, 4, 30, title, { bold = true })
+    if title then text(x1 + PAD, y1 + HEAD / 2, 4, 30, title, { bold = true }) end
     button("close", x1 + w - 62, y1 + 11, x1 + w - 12, y1 + 61, I.close, nil, function() close() end)
     return x1, y1
 end
@@ -116,9 +127,38 @@ end
 local function visible_rows() return 7 end
 
 local function play(index)
-    mp.commandv("playlist-play-index", index - 1)
+    if tab == "recent" then
+        local item = recent[index]
+        if not item then return end
+        item.missing = nil
+        if missing(item) then return end
+        mp.commandv("loadfile", item.filename)
+    else
+        mp.commandv("playlist-play-index", index - 1)
+    end
     mp.set_property_native("pause", false)
     if close_on_play then close() end
+end
+
+local function remove(index)
+    if tab == "recent" then
+        if recent[index] then forget(recent[index].filename) end
+    else
+        mp.commandv("playlist-remove", index - 1)
+    end
+    render()
+end
+
+local function set_tab(name)
+    tab = name
+    if tab == "recent" then
+        load_recent()
+        sel, top = 1, 1
+    else
+        sel = math.max(1, mp.get_property_number("playlist-pos-1", 1))
+        top = sel - 3
+    end
+    render()
 end
 
 local function scroll(n)
@@ -131,14 +171,18 @@ local function draw_list()
     top = clamp(top, 1, math.max(1, #items - rows + 1))
     local w = math.min(1000, width() - 40)
     local h = HEAD + rows * ROW + FOOT
-    local pos = mp.get_property_number("playlist-pos-1", 0)
-    local x1, y1 = frame(w, h, pos > 0 and string.format("Lejátszási lista   %d / %d", pos, #items)
-                               or "Lejátszási lista")
+    local pos = tab == "queue" and mp.get_property_number("playlist-pos-1", 0) or 0
+    local x1, y1 = frame(w, h)
+    R.tab("tab_queue", x1 + 12, y1 + 11, 330, pos > 0
+        and string.format("Lejátszási lista  %d / %d", pos, #items) or "Lejátszási lista",
+        tab == "queue", function() set_tab("queue") end)
+    R.tab("tab_recent", x1 + 350, y1 + 11, 240, "Korábbi videók", tab == "recent", function() set_tab("recent") end)
     local scrollable = #items > rows
     local rx2 = x1 + w - (scrollable and 74 or 12)
 
     if #items == 0 then
-        text(x1 + w / 2, y1 + HEAD + rows * ROW / 2, 5, 26, "A lista üres – adj hozzá videókat", { alpha = 0x40 })
+        text(x1 + w / 2, y1 + HEAD + rows * ROW / 2, 5, 26, tab == "recent" and "Itt jelennek meg a megnézett videóid"
+            or "A lista üres – adj hozzá videókat", { alpha = 0x40 })
     end
     for i = top, math.min(#items, top + rows - 1) do
         local item = items[i]
@@ -147,34 +191,33 @@ local function draw_list()
         zone("row" .. i, x1 + 12, y, rx2, y + ROW, function() play(i) end)
         if i == sel then box(x1 + 12, y + 2, rx2, y + ROW - 2, "FFFFFF", 0xC0, 8) end
         local now = item.current or i == pos
+        local gone = tab == "recent" and missing(item)
         if now then
             text(x1 + 42, cy, 5, 24, I.play, { icon = true })
         else
             text(x1 + 42, cy, 5, 22, tostring(i), { alpha = 0x60 })
         end
         text(x1 + 74, cy, 4, 27, name_of(item),
-            { bold = now, clip = { x1 + 74, y, rx2 - 66, y + ROW } })
+            { bold = now, alpha = gone and 0x90 or 0, clip = { x1 + 74, y, rx2 - (gone and 260 or 66), y + ROW } })
+        if gone then text(rx2 - 72, cy, 6, 20, "nem elérhető", { alpha = 0x70 }) end
         if i == sel then
-            local hover = zone("del" .. i, rx2 - 60, y + 6, rx2 - 6, y + ROW - 6, function()
-                mp.commandv("playlist-remove", i - 1)
-            end)
+            local hover = zone("del" .. i, rx2 - 60, y + 6, rx2 - 6, y + ROW - 6, function() remove(i) end)
             text(rx2 - 33, cy, 5, 22, I.remove, { icon = true, alpha = hover and 0 or 0x70 })
         end
     end
     if scrollable then
-        local bx, by, bh = x1 + w - 62, y1 + HEAD, rows * ROW
-        button("up", bx, by, bx + 50, by + 90, I.up, nil, function() scroll(-3) end)
-        button("down", bx, by + bh - 90, bx + 50, by + bh, I.down, nil, function() scroll(3) end)
-        local ty, th = by + 100, bh - 200
-        local kh = math.max(30, th * rows / #items)
-        box(bx + 22, ty, bx + 28, ty + th, "FFFFFF", 0xD8, 3)
-        local ky = ty + (th - kh) * (top - 1) / (#items - rows)
-        box(bx + 22, ky, bx + 28, ky + kh, "FFFFFF", 0x40, 3)
+        R.scrollbar(x1 + w - 62, y1 + HEAD, rows * ROW, #items, rows, top, function(n) scroll(n * 3) end)
     end
     local by = y1 + h - FOOT + 12
-    button("add", x1 + 12, by, x1 + 262, by + 52, I.add, "Videók hozzáadása", function()
-        mp.commandv("script-binding", "megnyitas/add")
-    end)
+    if tab == "recent" then
+        button("open", x1 + 12, by, x1 + 262, by + 52, I.folder, "Videó megnyitása", function()
+            mp.commandv("script-binding", "megnyitas/open")
+        end)
+    else
+        button("add", x1 + 12, by, x1 + 262, by + 52, I.add, "Videók hozzáadása", function()
+            mp.commandv("script-binding", "megnyitas/add")
+        end)
+    end
     button("gear", x1 + w - 202, by, x1 + w - 12, by + 52, I.gear, "Beállítások", function()
         came_from_list = true
         open_view("settings")
@@ -237,23 +280,28 @@ local function draw_settings()
     box(k - 15, y + 41, k + 15, y + 71, close_on_play and "000000" or "FFFFFF", 0, 15)
 end
 
+-- Gombok a nyitóképernyőn, a logó és a felirat alatt.
+local function draw_start()
+    local x, y = width() / 2 - 402, 588
+    button("start_library", x, y, x + 260, y + 60, I.library, "Filmtár", function()
+        mp.commandv("script-binding", "filmtar/library")
+    end)
+    button("start_recent", x + 272, y, x + 532, y + 60, I.history, "Korábbi videók", function()
+        open_view("list", "recent")
+    end)
+    button("start_open", x + 544, y, x + 804, y + 60, I.folder, "Videó megnyitása", function()
+        mp.commandv("script-binding", "megnyitas/open")
+    end)
+end
+
 render = function()
-    if not view then return end
-    ass, zones = assdraw.ass_new(), {}
-    if view == "list" then draw_list() else draw_settings() end
-    overlay.res_x, overlay.res_y = width(), H
-    overlay.data = ass.text
-    overlay.z = 1500
-    overlay:update()
+    if not view and (library or not idle) then return end
+    R.begin()
+    if view == "list" then draw_list() elseif view then draw_settings() else draw_start() end
+    R.show(overlay, 1500)
 end
 
 ---------------------------------------------------------------- vezérlés
-
-local function hit()
-    for i = #zones, 1, -1 do
-        if inside(zones[i]) then return zones[i] end
-    end
-end
 
 local function move(n)
     if view == "settings" then
@@ -267,7 +315,7 @@ local function move(n)
 end
 
 local function side(n)
-    if view ~= "settings" then return end
+    if view == "list" then return set_tab(n > 0 and "recent" or "queue") end
     if set_sel == 1 then set_level(level() + n) else toggle_close() end
     render()
 end
@@ -279,12 +327,6 @@ local function enter()
         play(sel)
     end
     render()
-end
-
-local function track(m)
-    if not m then return end
-    local _, k = width()
-    mouse.x, mouse.y = m.x * k, m.y * k
 end
 
 local function click(e)
@@ -314,7 +356,7 @@ local KEYS = {
     { "HOME", function() move(-1e6) end }, { "END", function() move(1e6) end },
     { "LEFT", function() side(-1) end, true }, { "RIGHT", function() side(1) end, true },
     { "ENTER", enter }, { "KP_ENTER", enter },
-    { "DEL", function() if view == "list" then mp.commandv("playlist-remove", sel - 1) end end },
+    { "DEL", function() if view == "list" then remove(sel) end end },
     { "ESC", function() close() end }, { "MBTN_BACK", function() close() end },
     { "WHEEL_UP", function() if view == "list" then scroll(-1); render() end end },
     { "WHEEL_DOWN", function() if view == "list" then scroll(1); render() end end },
@@ -331,9 +373,10 @@ close = function()
     mp.set_property_native("window-dragging", saved.drag)
     mp.commandv("script-message-to", "osc", "osc-visibility", saved.osc, "no-osd")
     mp.set_property_native("user-data/panel/open", false)
+    render()
 end
 
-open_view = function(name)
+open_view = function(name, which)
     if not view then
         saved.drag = mp.get_property_native("window-dragging")
         saved.osc = mp.get_property_native("user-data/osc/visibility") or "auto"
@@ -346,18 +389,24 @@ open_view = function(name)
         end
         mp.add_forced_key_binding("MBTN_LEFT", "panel_click", click, { complex = true })
     end
-    if name == "list" then
-        came_from_list = false
-        sel = math.max(1, mp.get_property_number("playlist-pos-1", 1))
-        top = sel - 3
-    end
+    -- Ha a megnyitó kattintás felengedése már ide érkezik, ne számítson.
+    pressed = { id = "" }
     view = name
+    if name == "list" then
+        -- A beállításokból visszatérve a korábbi fül marad.
+        if came_from_list then which = which or tab end
+        came_from_list = false
+        if not which then
+            which = mp.get_property_number("playlist-count", 0) > 0 and "queue" or "recent"
+        end
+        set_tab(which)
+    end
     render()
 end
 
 mp.observe_property("mouse-pos", "native", function(_, m)
     track(m)
-    if not m or not view then return end
+    if not m or not (view or idle) then return end
     if dragging then
         slide()
     else
@@ -371,6 +420,32 @@ end)
 for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level" }) do
     mp.observe_property(prop, "native", function() render() end)
 end
+
+-- Üres lejátszónál a kattintás a gomboké, bárhol máshol a fájlválasztót nyitja.
+local function start_click()
+    if idle and not view and not library then
+        mp.add_forced_key_binding("MBTN_LEFT", "start_click", function()
+            track(mp.get_property_native("mouse-pos"))
+            local z = hit()
+            if z then z.action() else mp.commandv("script-binding", "megnyitas/open") end
+        end)
+        render()
+    else
+        mp.remove_key_binding("start_click")
+        if not view then overlay:remove() end
+    end
+end
+
+mp.observe_property("idle-active", "bool", function(_, v)
+    idle = v == true
+    start_click()
+    render()
+end)
+mp.observe_property("user-data/panel/open", "native", start_click)
+mp.observe_property("user-data/filmtar/open", "native", function(_, v)
+    library = v == true
+    start_click()
+end)
 
 mp.add_key_binding(nil, "playlist", function()
     if view == "list" then close() else open_view("list") end

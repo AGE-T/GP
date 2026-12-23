@@ -1,4 +1,4 @@
--- Windows fájlválasztó: Ctrl+O bármikor, vagy kattintás az üres ablakba.
+-- Windows fájlválasztó: Ctrl+O bármikor; a nyitóképernyőről a panel.lua hívja.
 local busy = false
 
 local PS = [[
@@ -32,14 +32,3 @@ end
 
 mp.add_key_binding(nil, "open", function() open(false) end)
 mp.add_key_binding(nil, "add", function() open(true) end)
-
-local function idle_click()
-    -- Nyitott listánál vagy beállításnál a kattintás a panelé.
-    if mp.get_property_native("idle-active") and not mp.get_property_native("user-data/panel/open") then
-        mp.add_forced_key_binding("MBTN_LEFT", "idle-open", function() open(false) end)
-    else
-        mp.remove_key_binding("idle-open")
-    end
-end
-mp.observe_property("idle-active", "bool", idle_click)
-mp.observe_property("user-data/panel/open", "native", idle_click)

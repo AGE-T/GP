@@ -7,6 +7,9 @@ Minimalista videólejátszó Windowsra, amely az NVIDIA RTX kártya AI-felskál�
 - **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
+- **Filmtár**: a megadott mappák minden videója Filmek, Sorozatok és Egyéb füleken, kereséssel. A lista mindig a mappák aktuális tartalma.
+- **Borítók és leírások** a TMDB-ről, saját ingyenes kulccsal (Filmtár → mappa ikon → TMDB-kulcs). Kulcs nélkül a filmtár borítók nélkül működik. A címek elmennek a TMDB-nek, a videók nem. *This product uses the TMDB API but is not endorsed or certified by TMDB.*
+- **Korábbi videók** a nyitóképernyőről és a lejátszási lista mellől.
 - **Azonnali indulás**: az SDK kb. 4-5 másodpercig tölt be a háttérben, a kép közben is megy.
 - **Tartalék megoldás**: ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.
 
@@ -15,6 +18,7 @@ Minimalista videólejátszó Windowsra, amely az NVIDIA RTX kártya AI-felskál�
 | Billentyű | Funkció |
 |---|---|
 | Ctrl+O | Videó megnyitása |
+| H | Filmtár |
 | Tab | Lejátszási lista |
 | C | Beállítások |
 | V | RTX-felskálázás be/ki |
