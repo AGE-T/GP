@@ -1,5 +1,5 @@
 """GUINEO PLAYER: az RTX Video SDK bekötése az mpv vf_d3d11vpp szűrőjébe
-(scaling-mode=rtx-sdk), valamint a név és a kezdőképernyő cseréje.
+(scaling-mode=rtx-sdk), valamint a név, az ikon és a kezdőképernyő cseréje.
 
 Használat: python patch_mpv.py <mpv forrásmappa>
 Minden horgonynak pontosan egyszer kell szerepelnie, különben leáll és nem ír.
@@ -235,3 +235,8 @@ changes[path] = src
 for path, text in changes.items():
     path.write_text(text, encoding="utf-8", newline="\n")
     print("OK:", path)
+
+# Programikon (ablak, tálca, fájl).
+icon = pathlib.Path(__file__).parent / "icon.ico"
+(root / "etc/mpv-icon.ico").write_bytes(icon.read_bytes())
+print("OK:", root / "etc/mpv-icon.ico")
