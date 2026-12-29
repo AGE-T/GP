@@ -2,6 +2,8 @@
 -- képtartalom töltse ki a felületet. A sávokat a script-modules/savmero.lua méri ki
 -- néhány másodperc alatt; az eredmény megmarad, másodszorra már azonnal a jó kép jön.
 local utils = require "mp.utils"
+package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
+local T = require("nyelv").t
 
 local MODES = { "ki", "okos", "teljes" }
 local NAMES = { ki = "Ki", okos = "Okos", teljes = "Teljes" }
@@ -184,6 +186,13 @@ for _, name in ipairs({ "osd-dimensions", "panscan", "fullscreen",
 end
 
 mp.register_script_message("set-mode", set_mode)
+-- A menü Nagyítás / Alaphelyzet pontja: minden kézi állítás törlése.
+mp.register_script_message("reset", function()
+    mp.set_property("panscan", 0)
+    mp.set_property("video-unscaled", "no")
+    manual, base_state = false, nil
+    apply()
+end)
 mp.add_key_binding(nil, "cycle", function()
     for i, m in ipairs(MODES) do
         if m == mode then
@@ -191,6 +200,6 @@ mp.add_key_binding(nil, "cycle", function()
             break
         end
     end
-    mp.osd_message("Kitöltés: " .. NAMES[mode])
+    mp.osd_message(T"Kitöltés: " .. T(NAMES[mode]))
 end)
 mp.set_property_native("user-data/kitoltes/mod", mode)

@@ -1,4 +1,6 @@
 -- Windows fájlválasztó: Ctrl+O bármikor; a nyitóképernyőről a panel.lua hívja.
+package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
+local T = require("nyelv").t
 local busy = false
 
 local PS = [[
@@ -17,7 +19,8 @@ local function open(add)
     busy = true
     mp.command_native_async({
         name = "subprocess",
-        args = { "powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", (add and "$multi = $true; " or "") .. PS },
+        args = { "powershell", "-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", (add and "$multi = $true; " or "")
+            .. PS:gsub("Video megnyitasa", T"Video megnyitasa"):gsub("Minden fajl", T"Minden fajl") },
         capture_stdout = true,
         playback_only = false,
     }, function(ok, res)

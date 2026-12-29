@@ -5,6 +5,7 @@
 local utils = require "mp.utils"
 package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
 local R = require "rajz"
+local T = require("nyelv").t
 local episodes = require "felismer"
 
 local STORE = mp.command_native({ "expand-path", "~~home/focim.json" })
@@ -66,7 +67,7 @@ local function draw()
     local x1, y1 = x2 - 300, y2 - 60
     R.begin()
     R.box(x1, y1, x2, y2, "000000", 0x38, 10)
-    R.button("skip", x1, y1, x2, y2, "\238\162\147", active.label, skip)
+    R.button("skip", x1, y1, x2, y2, "\238\162\147", T(active.label), skip)
     R.show(overlay, 1200)
     -- A kattintás csak a gombon a miénk, máshol marad a megszokott.
     local over = R.hit() ~= nil

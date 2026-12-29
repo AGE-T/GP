@@ -1,6 +1,8 @@
 -- RTX-felskálázás az RTX Video SDK-val: a videót a GPU az ablak méretére skálázza.
 -- Ha a videó legalább akkora, mint az ablak, vagy HDR-es, a szűrő kimarad.
 -- Ha az SDK nem indul el, a driver beépített RTX-felskálázása veszi át.
+package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
+local T = require("nyelv").t
 local LABEL = "rtx"
 local QUALITY = { "takarékos", "kiegyensúlyozott", "szép", "legszebb" }
 local STORE = mp.command_native({ "expand-path", "~~home/rtx-minoseg.txt" })
@@ -125,12 +127,12 @@ end
 local function show()
     local scale, reason = wanted_scale()
     if current and failed == "ki" then
-        mp.osd_message("RTX: KI – a szűrő hibára futott")
+        mp.osd_message(T"RTX: KI – a szűrő hibára futott")
     elseif current and scale then
-        mp.osd_message(string.format("RTX: BE (%.2f×, %s)", scale,
-            failed and "tartalék: az illesztőprogram skáláz" or "minőség: " .. QUALITY[quality]))
+        mp.osd_message(string.format(T"RTX: BE (%.2f×, %s)", scale,
+            failed and T"tartalék: az illesztőprogram skáláz" or T"minőség: " .. T(QUALITY[quality])))
     else
-        mp.osd_message("RTX: KI – " .. (reason or "a szűrő nem indult el"))
+        mp.osd_message(T"RTX: KI – " .. T(reason or "a szűrő nem indult el"))
     end
 end
 

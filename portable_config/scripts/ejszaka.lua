@@ -1,5 +1,7 @@
 -- Éjszakai hang: a párbeszéd előrébb kerül, a hangos és a halk részek közelebb
 -- egymáshoz, így éjjel nem kell a hangerőt állítgatni.
+package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
+local T = require("nyelv").t
 local LABEL = "@ejszaka"
 local STORE = mp.command_native({ "expand-path", "~~home/ejszakai-hang.txt" })
 local enabled = false
@@ -49,6 +51,6 @@ mp.add_key_binding(nil, "toggle", function()
     mp.set_property_native("user-data/ejszaka/be", enabled)
     apply()
     if not mp.get_property_native("user-data/panel/open") then
-        mp.osd_message("Éjszakai hang: " .. (enabled and "BE" or "KI"))
+        mp.osd_message(T"Éjszakai hang: " .. (enabled and T"BE" or T"KI"))
     end
 end)

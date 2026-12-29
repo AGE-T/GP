@@ -39,6 +39,8 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 - **Okos kitöltés**: felismeri a filmbe égetett fekete sávokat, és a képernyőn kívülre tolja őket, így a szélesvásznú film ultraszéles kijelzőn is kitölti a képet. Legfeljebb 5%-ot vág le azért, hogy ne maradjon vékony csík. A mérés az első indításkor néhány másodperc, utána megjegyzi. Ha közben kézzel nagyítasz (jobbklikkes menü, Alt++), a film végéig azt tartja meg. A **Teljes** fokozat teljes képernyőn mindig kitölt, akkor is, ha többet kell levágni.
 - **Éjszakai hang**: érthetőbb párbeszéd és halkabb robbanások egy kapcsolóval. Térhangnál a beszéd csatornáját emeli ki, a hangos és halk részeket közelebb hozza egymáshoz.
 - **Főcím átugrása**: sorozatnál gomb jelenik meg a főcím alatt (kattintás vagy Enter). A helyét a fájl fejezeteiből tudja, vagy abból, hogy a szomszédos részben hol szól ugyanaz a zene. Az első résznél ez kb. 5-30 másodperc, a következő részt előre kiméri. Minden a gépeden történik.
+- **Magyar és angol felület**: a nyelv a Beállításokban váltható, és mindenhol azonnal érvényes: a listában, a filmtárban és a jobbklikkes menüben is. A filmek leírása magyarul jön a TMDB-ről, ha van.
+- **Rövid jobbklikkes menü** a lényeges dolgokkal: hangsáv, felirat, fejezetek, sebesség, kép, hang.
 - **HDR és Dolby Vision** lejátszása SDR kijelzőn is, természetes színekkel ([részletek](#hdr-és-dolby-vision)).
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
@@ -71,6 +73,7 @@ A lejátszó a HDR10 és a Dolby Vision videókat SDR kijelzőn menet közben SD
 | Ctrl+O | Videó megnyitása |
 | H | Filmtár |
 | Tab | Lejátszási lista |
+| Jobb gomb | Menü |
 | C | Beállítások |
 | V | RTX-felskálázás be/ki |
 | K | Kitöltés: Ki, Okos, Teljes |

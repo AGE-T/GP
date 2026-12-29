@@ -3,6 +3,8 @@
 local utils = require "mp.utils"
 package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
 local R = require "rajz"
+local L = require "nyelv"
+local T = L.t
 local scanner = require "felismer"
 local data = require "adatok"
 local state = require "allapot"
@@ -261,13 +263,13 @@ local function movie_buttons()
     local s = state.get(movie.path) or {}
     local b = {}
     if s.pos then
-        b[1] = { I.play, "Folytatás  " .. clock(s.pos), function() start({ movie }, 1) end }
-        b[2] = { I.again, "Elölről", function() start({ movie }, 1, true) end }
+        b[1] = { I.play, T"Folytatás  " .. clock(s.pos), function() start({ movie }, 1) end }
+        b[2] = { I.again, T"Elölről", function() start({ movie }, 1, true) end }
     else
-        b[1] = { I.play, "Lejátszás", function() start({ movie }, 1) end }
+        b[1] = { I.play, T"Lejátszás", function() start({ movie }, 1) end }
     end
-    b[#b + 1] = { I.check, s.seen and "Mégsem láttam" or "Már láttam", function() mark({ movie }, not s.seen) end }
-    b[#b + 1] = { I.picture, "Más borító", function() open_match(movie) end }
+    b[#b + 1] = { I.check, s.seen and T"Mégsem láttam" or T"Már láttam", function() mark({ movie }, not s.seen) end }
+    b[#b + 1] = { I.picture, T"Más borító", function() open_match(movie) end }
     return b
 end
 
@@ -383,7 +385,7 @@ local function info_of(it)
     if it.kind == "resume" then
         local t = {}
         if it.episode then t[1] = string.format("%d×%02d", it.episode.season, it.episode.episode) end
-        t[#t + 1] = it.state and math.max(1, math.ceil((it.state.dur - it.state.pos) / 60)) .. " perc" or "új rész"
+        t[#t + 1] = it.state and math.max(1, math.ceil((it.state.dur - it.state.pos) / 60)) .. T" perc" or T"új rész"
         return table.concat(t, "  ·  "), false
     elseif it.kind == "series" then
         local n = 0
@@ -392,12 +394,12 @@ local function info_of(it)
             if s and s.seen then n = n + 1 end
         end
         local all = #it.episodes
-        return n > 0 and n < all and string.format("%d / %d rész", n, all) or all .. " rész", n == all
+        return n > 0 and n < all and string.format(T"%d / %d rész", n, all) or all .. T" rész", n == all
     end
     local t = {}
     if it.year then t[#t + 1] = tostring(it.year) end
     if it.quality then t[#t + 1] = it.quality end
-    if it.note then t[#t + 1] = it.note end
+    if it.note then t[#t + 1] = T(it.note) end
     local s = state.get(it.path)
     return table.concat(t, "  ·  "), s and s.seen
 end
@@ -453,7 +455,7 @@ local function draw_cover(it, i, x, y)
 end
 
 local function tab_label(t)
-    return lib and string.format("%s  %d", t[2], #(lib[t[1]] or {})) or t[2]
+    return lib and string.format("%s  %d", T(t[2]), #(lib[t[1]] or {})) or T(t[2])
 end
 
 local function set_tab(name)
@@ -493,10 +495,10 @@ local function draw_header(sw)
             x = x + w + 8
         end
     else
-        button("back", x, y, x + 130, y + 50, I.back, "Vissza", back)
-        local title = page == "series" and series.title or page == "movie" and movie.title or page == "folders" and "Filmtár mappái"
-            or page == "match" and "Melyik ez?   " .. match.query .. "_"
-            or string.format("„%s”  –  %d találat", query, #items)
+        button("back", x, y, x + 130, y + 50, I.back, T"Vissza", back)
+        local title = page == "series" and series.title or page == "movie" and movie.title or page == "folders" and T"Filmtár mappái"
+            or page == "match" and T"Melyik ez?   " .. match.query .. "_"
+            or string.format(T"„%s”  –  %d találat", query, #items)
         text(x + 150, y + 25, 4, 32, title, { bold = true, clip = { x + 150, 0, sw - (page == "folders" and 600 or page == "series" and 520 or page == "grid" and 420 or 110), TOP } })
     end
     x = sw - SIDE
@@ -507,7 +509,7 @@ local function draw_header(sw)
             page, sel, top = "folders", 1, 1
             render()
         end)
-        button("sort", x - 304, y, x - 124, y + 50, I.sort, by_time and "Legújabb" or "Név szerint", function()
+        button("sort", x - 304, y, x - 124, y + 50, I.sort, by_time and T"Legújabb" or T"Név szerint", function()
             by_time, sel, top = not by_time, 1, 1
             refresh()
             render()
@@ -518,13 +520,13 @@ local function draw_header(sw)
             local s = state.get(e.path)
             all = all and s ~= nil and s.seen == true
         end
-        button("season_seen", x - 312, y, x - 62, y + 50, I.check, all and "Évad: nem láttam" or "Évad: láttam", function() mark(list, not all) end)
+        button("season_seen", x - 312, y, x - 62, y + 50, I.check, all and T"Évad: nem láttam" or T"Évad: láttam", function() mark(list, not all) end)
         if covers then
-            button("match", x - 500, y, x - 324, y + 50, I.picture, "Más borító", function() open_match(series) end)
+            button("match", x - 500, y, x - 324, y + 50, I.picture, T"Más borító", function() open_match(series) end)
         end
     elseif page == "folders" then
-        button("add", x - 312, y, x - 62, y + 50, I.add, "Mappa hozzáadása", add_folder)
-        button("key", x - 542, y, x - 324, y + 50, I.picture, covers and "TMDB-kulcs" or "Borítók bekapcs.", function()
+        button("add", x - 312, y, x - 62, y + 50, I.add, T"Mappa hozzáadása", add_folder)
+        button("key", x - 542, y, x - 324, y + 50, I.picture, covers and T"TMDB-kulcs" or T"Borítók bekapcs.", function()
             data.edit_key(function()
                 covers = data.has_key()
                 data.status = nil
@@ -581,7 +583,7 @@ end
 local function facts(d, it)
     local t = {}
     if d.year or it.year then t[#t + 1] = tostring(d.year or it.year) end
-    if d.runtime and d.runtime > 0 then t[#t + 1] = d.runtime .. " perc" end
+    if d.runtime and d.runtime > 0 then t[#t + 1] = d.runtime .. T" perc" end
     if d.genres and d.genres ~= "" then t[#t + 1] = d.genres end
     if d.rating then t[#t + 1] = string.format("★ %.1f", d.rating) end
     if it.quality then t[#t + 1] = it.quality end
@@ -635,14 +637,14 @@ local function draw_series(sw)
     local first = clamp(at - math.floor(fit / 2), 1, math.max(1, #series.seasons - fit + 1))
     for i = first, math.min(#series.seasons, first + fit - 1) do
         local s = series.seasons[i]
-        R.tab("season" .. s, left + (i - first) * 138, y0, 130, s .. ". évad", s == season, function() set_season(s) end)
+        R.tab("season" .. s, left + (i - first) * 138, y0, 130, string.format(T"%d. évad", s), s == season, function() set_season(s) end)
     end
     local list = season_items()
     local names = d and d.seasons and d.seasons[tostring(season)] or {}
     draw_rows(sw, y0 + 60, #list, select(3, layout()), function(i, y, x2)
         local e, cy = list[i], y + ROW / 2
         text(left + 40, cy, 5, 26, tostring(e.episode), { bold = true, alpha = 0x30 })
-        text(left + 84, cy, 4, 27, names[tostring(e.episode)] or e.episode_title or e.episode .. ". rész", { clip = { left + 84, y, x2 - 170, y + ROW } })
+        text(left + 84, cy, 4, 27, names[tostring(e.episode)] or e.episode_title or string.format(T"%d. rész", e.episode), { clip = { left + 84, y, x2 - 170, y + ROW } })
         if e.quality then text(x2 - 70, cy, 6, 21, e.quality, { alpha = 0x60 }) end
         local s = state.get(e.path)
         progress(s, left + 84, y + ROW - 10, 220)
@@ -661,28 +663,28 @@ end
 
 local function draw_match(sw)
     if match.error then
-        text(sw / 2, 340, 5, 26, "Nem sikerült elérni a TMDB-t", { color = "50B0FF" })
+        text(sw / 2, 340, 5, 26, T"Nem sikerült elérni a TMDB-t", { color = "50B0FF" })
     elseif not match.list then
-        text(sw / 2, 340, 5, 26, "Keresés…", { alpha = 0x40 })
+        text(sw / 2, 340, 5, 26, T"Keresés…", { alpha = 0x40 })
     end
     if not match.list then return end
     draw_rows(sw, TOP, #match.list + 1, 7, function(i, y, x2)
         local r = match.list[i]
         local clip = { SIDE + 20, y, x2 - 20, y + ROW }
         if not r then
-            text(SIDE + 20, y + ROW / 2, 4, 25, "Egyik sem: maradjon borító nélkül", { alpha = 0x30 })
+            text(SIDE + 20, y + ROW / 2, 4, 25, T"Egyik sem: maradjon borító nélkül", { alpha = 0x30 })
             return
         end
         local name = r.title .. (r.year > 0 and "  (" .. r.year .. ")" or "")
         if r.original ~= r.title then name = name .. "   ·   " .. r.original end
         text(SIDE + 20, y + 8, 7, 26, name, { bold = true, clip = clip })
-        text(SIDE + 20, y + 38, 7, 19, r.overview ~= "" and r.overview or "Nincs magyar leírás", { alpha = 0x60, clip = clip })
+        text(SIDE + 20, y + 38, 7, 19, r.overview ~= "" and r.overview or T"Nincs magyar leírás", { alpha = 0x60, clip = clip })
     end)
 end
 
 local function draw_folders(sw)
     if #folders == 0 then
-        text(sw / 2, 330, 5, 28, "Add hozzá azokat a mappákat, ahol a filmjeid és sorozataid vannak", { alpha = 0x30 })
+        text(sw / 2, 330, 5, 28, T"Add hozzá azokat a mappákat, ahol a filmjeid és sorozataid vannak", { alpha = 0x30 })
     end
     draw_rows(sw, TOP, #folders, 7, function(i, y, x2)
         text(SIDE + 24, y + ROW / 2, 4, 27, folders[i], { clip = { SIDE + 24, y, x2 - 70, y + ROW } })
@@ -698,24 +700,24 @@ end
 local function draw_footer(sw)
     local y = R.H - 22
     if scanning then
-        text(SIDE, y, 4, 20, "Mappák beolvasása…", { alpha = 0x40 })
+        text(SIDE, y, 4, 20, T"Mappák beolvasása…", { alpha = 0x40 })
     elseif lib and #lib.failed > 0 then
-        text(SIDE, y, 4, 20, "Nem elérhető: " .. table.concat(lib.failed, ", "), { color = "50B0FF" })
+        text(SIDE, y, 4, 20, T"Nem elérhető: " .. table.concat(lib.failed, ", "), { color = "50B0FF" })
     elseif data.status == "badkey" then
-        text(SIDE, y, 4, 20, "A TMDB nem fogadta el a kulcsot. A mappa ikon alatt javíthatod.", { color = "50B0FF" })
+        text(SIDE, y, 4, 20, T"A TMDB nem fogadta el a kulcsot. A mappa ikon alatt javíthatod.", { color = "50B0FF" })
     elseif data.status then
-        text(SIDE, y, 4, 20, "A borítók letöltése megszakadt. F5: újra", { color = "50B0FF" })
+        text(SIDE, y, 4, 20, T"A borítók letöltése megszakadt. F5: újra", { color = "50B0FF" })
     elseif data.busy then
-        text(SIDE, y, 4, 20, string.format("Borítók és leírások letöltése, még %d cím…", data.left), { alpha = 0x40 })
+        text(SIDE, y, 4, 20, string.format(T"Borítók és leírások letöltése, még %d cím…", data.left), { alpha = 0x40 })
     elseif page == "match" then
-        text(SIDE, y, 4, 20, match.busy and "Egy pillanat…" or "Ha nincs a listán, írd át a címet", { alpha = 0x40 })
+        text(SIDE, y, 4, 20, match.busy and T"Egy pillanat…" or T"Ha nincs a listán, írd át a címet", { alpha = 0x40 })
     elseif page == "folders" then
-        text(SIDE, y, 4, 20, "A törlés csak a filmtárból veszi ki a mappát, a videók megmaradnak", { alpha = 0x70 })
+        text(SIDE, y, 4, 20, T"A törlés csak a filmtárból veszi ki a mappát, a videók megmaradnak", { alpha = 0x70 })
         text(sw - SIDE, y, 6, 15, "This product uses the TMDB API but is not endorsed or certified by TMDB.", { alpha = 0x70 })
     elseif lib then
-        text(SIDE, y, 4, 20, string.format("%d videó a mappákban, mind szerepel a filmtárban", lib.total), { alpha = 0x70 })
+        text(SIDE, y, 4, 20, string.format(T"%d videó a mappákban, mind szerepel a filmtárban", lib.total), { alpha = 0x70 })
     end
-    if page == "grid" then text(sw - SIDE, y, 6, 20, "Kereséshez kezdj el gépelni", { alpha = 0x70 }) end
+    if page == "grid" then text(sw - SIDE, y, 6, 20, T"Kereséshez kezdj el gépelni", { alpha = 0x70 }) end
 end
 
 render = function()
@@ -737,11 +739,11 @@ render = function()
     elseif page == "series" then
         draw_series(sw)
     elseif #folders == 0 then
-        text(sw / 2, 310, 5, 28, "A filmtár még üres", { bold = true })
-        button("first", sw / 2 - 130, 350, sw / 2 + 130, 410, I.add, "Mappa hozzáadása", add_folder)
+        text(sw / 2, 310, 5, 28, T"A filmtár még üres", { bold = true })
+        button("first", sw / 2 - 130, 350, sw / 2 + 130, 410, I.add, T"Mappa hozzáadása", add_folder)
     elseif #items == 0 and not scanning then
-        text(sw / 2, 340, 5, 28, query ~= "" and "Nincs találat"
-            or tab == "resume" and "Itt jelennek meg a félbehagyott videóid" or "Itt most nincs semmi", { alpha = 0x40 })
+        text(sw / 2, 340, 5, 28, query ~= "" and T"Nincs találat"
+            or tab == "resume" and T"Itt jelennek meg a félbehagyott videóid" or T"Itt most nincs semmi", { alpha = 0x40 })
     else
         draw_grid(sw)
     end
@@ -866,3 +868,4 @@ mp.observe_property("idle-active", "bool", function(_, v) idle = v == true; rend
 mp.observe_property("user-data/panel/open", "native", function(_, v) if v == true then close() end end)
 
 mp.add_key_binding(nil, "library", function() if open_ then close() else open() end end)
+L.on_change(function() if open_ then render() end end)

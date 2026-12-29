@@ -3,6 +3,8 @@
 local utils = require "mp.utils"
 package.path = mp.command_native({ "expand-path", "~~home/script-modules/?.lua" }) .. ";" .. package.path
 local R = require "rajz"
+local L = require "nyelv"
+local T = L.t
 local I, box, text, zone, button = R.icons, R.box, R.text, R.zone, R.button
 local width, hit, track, clamp, mouse, H = R.width, R.hit, R.track, R.clamp, R.mouse, R.H
 
@@ -183,15 +185,15 @@ local function draw_list()
     local pos = tab == "queue" and mp.get_property_number("playlist-pos-1", 0) or 0
     local x1, y1 = frame(w, h)
     R.tab("tab_queue", x1 + 12, y1 + 11, 330, pos > 0
-        and string.format("Lejátszási lista  %d / %d", pos, #items) or "Lejátszási lista",
+        and string.format(T"Lejátszási lista  %d / %d", pos, #items) or T"Lejátszási lista",
         tab == "queue", function() set_tab("queue") end)
-    R.tab("tab_recent", x1 + 350, y1 + 11, 240, "Korábbi videók", tab == "recent", function() set_tab("recent") end)
+    R.tab("tab_recent", x1 + 350, y1 + 11, 240, T"Korábbi videók", tab == "recent", function() set_tab("recent") end)
     local scrollable = #items > rows
     local rx2 = x1 + w - (scrollable and 74 or 12)
 
     if #items == 0 then
-        text(x1 + w / 2, y1 + HEAD + rows * ROW / 2, 5, 26, tab == "recent" and "Itt jelennek meg a megnézett videóid"
-            or "A lista üres – adj hozzá videókat", { alpha = 0x40 })
+        text(x1 + w / 2, y1 + HEAD + rows * ROW / 2, 5, 26, tab == "recent" and T"Itt jelennek meg a megnézett videóid"
+            or T"A lista üres – adj hozzá videókat", { alpha = 0x40 })
     end
     for i = top, math.min(#items, top + rows - 1) do
         local item = items[i]
@@ -208,7 +210,7 @@ local function draw_list()
         end
         text(x1 + 74, cy, 4, 27, name_of(item),
             { bold = now, alpha = gone and 0x90 or 0, clip = { x1 + 74, y, rx2 - (gone and 260 or 66), y + ROW } })
-        if gone then text(rx2 - 72, cy, 6, 20, "nem elérhető", { alpha = 0x70 }) end
+        if gone then text(rx2 - 72, cy, 6, 20, T"nem elérhető", { alpha = 0x70 }) end
         if i == sel then
             local hover = zone("del" .. i, rx2 - 60, y + 6, rx2 - 6, y + ROW - 6, function() remove(i) end)
             text(rx2 - 33, cy, 5, 22, I.remove, { icon = true, alpha = hover and 0 or 0x70 })
@@ -219,19 +221,19 @@ local function draw_list()
     end
     local by = y1 + h - FOOT + 12
     if tab == "recent" then
-        button("open", x1 + 12, by, x1 + 262, by + 52, I.folder, "Videó megnyitása", function()
+        button("open", x1 + 12, by, x1 + 262, by + 52, I.folder, T"Videó megnyitása", function()
             mp.commandv("script-binding", "megnyitas/open")
         end)
     else
-        button("add", x1 + 12, by, x1 + 262, by + 52, I.add, "Videók hozzáadása", function()
+        button("add", x1 + 12, by, x1 + 262, by + 52, I.add, T"Videók hozzáadása", function()
             mp.commandv("script-binding", "megnyitas/add")
         end)
     end
-    button("library", x1 + 274, by, x1 + 434, by + 52, I.library, "Filmtár", function()
+    button("library", x1 + 274, by, x1 + 434, by + 52, I.library, T"Filmtár", function()
         close()
         mp.commandv("script-binding", "filmtar/library")
     end)
-    button("gear", x1 + w - 202, by, x1 + w - 12, by + 52, I.gear, "Beállítások", function()
+    button("gear", x1 + w - 202, by, x1 + w - 12, by + 52, I.gear, T"Beállítások", function()
         came_from_list = true
         open_view("settings")
     end)
@@ -265,32 +267,38 @@ local function set_fill(i)
     mp.commandv("script-message-to", "kitoltes", "set-mode", FILL[clamp(i, 1, #FILL)][1])
 end
 
+local function step_language(n)
+    for i, l in ipairs(L.LIST) do
+        if l[1] == L.code() then return L.set(L.LIST[clamp(i + n, 1, #L.LIST)][1]) end
+    end
+end
+
 local function toggle_night() mp.commandv("script-binding", "ejszaka/toggle") end
 
 -- Kapcsolós sor: név, magyarázat, jobb szélen a kapcsoló.
 local function switch(id, index, x1, y, w, name, note, on, action)
-    if set_sel == index then box(x1 + 12, y, x1 + w - 12, y + 104, "FFFFFF", 0xE0, 8) end
-    zone(id, x1 + 12, y, x1 + w - 12, y + 104, action)
-    text(x1 + 32, y + 34, 4, 27, name)
-    text(x1 + 32, y + 72, 4, 22, note, { alpha = 0x40 })
+    if set_sel == index then box(x1 + 12, y, x1 + w - 12, y + 88, "FFFFFF", 0xE0, 8) end
+    zone(id, x1 + 12, y, x1 + w - 12, y + 88, action)
+    text(x1 + 32, y + 28, 4, 27, name)
+    text(x1 + 32, y + 62, 4, 22, note, { alpha = 0x40 })
     local tx = x1 + w - 112
-    box(tx, y + 32, tx + 80, y + 72, "FFFFFF", on and 0x10 or 0xA0, 20)
+    box(tx, y + 24, tx + 80, y + 64, "FFFFFF", on and 0x10 or 0xA0, 20)
     local k = on and tx + 60 or tx + 20
-    box(k - 15, y + 37, k + 15, y + 67, on and "000000" or "FFFFFF", 0, 15)
+    box(k - 15, y + 29, k + 15, y + 59, on and "000000" or "FFFFFF", 0, 15)
 end
 
 local function draw_settings()
     local w = math.min(860, width() - 40)
-    local x1, y1 = frame(w, 640, "Beállítások")
+    local x1, y1 = frame(w, 668, T"Beállítások")
     if came_from_list then
-        button("back", x1 + w - 242, y1 + 11, x1 + w - 72, y1 + 61, I.back, "Lista", function() open_view("list") end)
+        button("back", x1 + w - 242, y1 + 11, x1 + w - 72, y1 + 61, I.back, T"Lista", function() open_view("list") end)
     end
 
     -- Képminőség
     local y, l = y1 + HEAD, level()
     if set_sel == 1 then box(x1 + 12, y, x1 + w - 12, y + 186, "FFFFFF", 0xE0, 8) end
-    text(x1 + 32, y + 32, 4, 27, "Képminőség")
-    text(x1 + w - 32, y + 32, 6, 27, LEVELS[l + 1][1], { bold = true })
+    text(x1 + 32, y + 32, 4, 27, T"Képminőség")
+    text(x1 + w - 32, y + 32, 6, 27, T(LEVELS[l + 1][1]), { bold = true })
     slider.x1, slider.x2 = x1 + 60, x1 + w - 60
     local sy = y + 92
     local kx = slider.x1 + (slider.x2 - slider.x1) * l / 4
@@ -303,41 +311,52 @@ local function draw_settings()
     end
     box(kx - 19, sy - 19, kx + 19, sy + 19, "FFFFFF", 0, 19)
     local note = l > 0 and FAILED[mp.get_property_native("user-data/rtx/failed") or ""]
-    text(x1 + 32, y + 152, 4, 22, note or LEVELS[l + 1][2], { alpha = 0x40 })
+    text(x1 + 32, y + 152, 4, 22, T(note or LEVELS[l + 1][2]), { alpha = 0x40 })
 
     -- Kitöltés
     y = y + 202
     local fill = fill_index()
     if set_sel == 2 then box(x1 + 12, y, x1 + w - 12, y + 112, "FFFFFF", 0xE0, 8) end
-    text(x1 + 32, y + 36, 4, 27, "Kitöltés")
-    text(x1 + 32, y + 82, 4, 22, FILL[fill][3], { alpha = 0x40 })
+    text(x1 + 32, y + 36, 4, 27, T"Kitöltés")
+    text(x1 + 32, y + 82, 4, 22, T(FILL[fill][3]), { alpha = 0x40 })
     for i, f in ipairs(FILL) do
         local bx = x1 + w - 32 - (#FILL - i + 1) * 124
         local hover = zone("fill" .. i, bx, y + 10, bx + 118, y + 62, function() set_sel = 2; set_fill(i) end)
         box(bx, y + 10, bx + 118, y + 62, "FFFFFF", i == fill and 0x10 or hover and 0xB0 or 0xD8, 8)
-        text(bx + 59, y + 36, 5, 24, f[2], { bold = i == fill, color = i == fill and "000000" or nil })
+        text(bx + 59, y + 36, 5, 24, T(f[2]), { bold = i == fill, color = i == fill and "000000" or nil })
     end
 
     -- Éjszakai hang, lista viselkedése
     y = y + 128
     local night = mp.get_property_native("user-data/ejszaka/be") == true
-    switch("night", 3, x1, y, w, "Éjszakai hang", night and "Érthetőbb párbeszéd, halkabb robbanások"
-        or "Eredeti hang, a teljes hangerő-különbséggel", night, toggle_night)
-    switch("toggle", 4, x1, y + 114, w, "Lista bezárása videó indításakor", close_on_play
-        and "Kattintás után a lista eltűnik" or "A lista nyitva marad, a videó mögötte indul el",
+    switch("night", 3, x1, y, w, T"Éjszakai hang", night and T"Érthetőbb párbeszéd, halkabb robbanások"
+        or T"Eredeti hang, a teljes hangerő-különbséggel", night, toggle_night)
+    switch("toggle", 4, x1, y + 94, w, T"Lista bezárása videó indításakor", close_on_play
+        and T"Kattintás után a lista eltűnik" or T"A lista nyitva marad, a videó mögötte indul el",
         close_on_play, toggle_close)
+
+    -- Nyelv
+    y = y + 188
+    if set_sel == 5 then box(x1 + 12, y, x1 + w - 12, y + 72, "FFFFFF", 0xE0, 8) end
+    text(x1 + 32, y + 36, 4, 27, T"Nyelv")
+    for i, l in ipairs(L.LIST) do
+        local bx, now = x1 + w - 32 - (#L.LIST - i + 1) * 144, l[1] == L.code()
+        local hover = zone("lang" .. i, bx, y + 10, bx + 138, y + 62, function() set_sel = 5; L.set(l[1]) end)
+        box(bx, y + 10, bx + 138, y + 62, "FFFFFF", now and 0x10 or hover and 0xB0 or 0xD8, 8)
+        text(bx + 69, y + 36, 5, 24, l[2], { bold = now, color = now and "000000" or nil })
+    end
 end
 
 -- Gombok a nyitóképernyőn, a logó és a felirat alatt.
 local function draw_start()
     local x, y = width() / 2 - 402, 588
-    button("start_library", x, y, x + 260, y + 60, I.library, "Filmtár", function()
+    button("start_library", x, y, x + 260, y + 60, I.library, T"Filmtár", function()
         mp.commandv("script-binding", "filmtar/library")
     end)
-    button("start_recent", x + 272, y, x + 532, y + 60, I.history, "Korábbi videók", function()
+    button("start_recent", x + 272, y, x + 532, y + 60, I.history, T"Korábbi videók", function()
         open_view("list", "recent")
     end)
-    button("start_open", x + 544, y, x + 804, y + 60, I.folder, "Videó megnyitása", function()
+    button("start_open", x + 544, y, x + 804, y + 60, I.folder, T"Videó megnyitása", function()
         mp.commandv("script-binding", "megnyitas/open")
     end)
 end
@@ -353,7 +372,7 @@ end
 
 local function move(n)
     if view == "settings" then
-        set_sel = clamp(set_sel + n, 1, 4)
+        set_sel = clamp(set_sel + n, 1, 5)
     else
         local count, rows = #playlist(), visible_rows()
         sel = clamp(sel + n, 1, math.max(1, count))
@@ -370,8 +389,10 @@ local function side(n)
         set_fill(fill_index() + n)
     elseif set_sel == 3 then
         toggle_night()
-    else
+    elseif set_sel == 4 then
         toggle_close()
+    else
+        step_language(n)
     end
     render()
 end
@@ -477,6 +498,16 @@ for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-da
     "user-data/kitoltes/mod", "user-data/ejszaka/be" }) do
     mp.observe_property(prop, "native", function() render() end)
 end
+
+-- A nyitóképernyő feliratát az mpv vezérlősávja rajzolja, a szövegét innen kapja.
+local function start_text()
+    mp.set_property_native("user-data/nyito-felirat", T"Húzz ide egy videót, vagy kattints a megnyitáshoz")
+end
+start_text()
+L.on_change(function()
+    start_text()
+    render()
+end)
 
 -- Üres lejátszónál a kattintás a gomboké, bárhol máshol a fájlválasztót nyitja.
 local function start_click()
