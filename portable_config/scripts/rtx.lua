@@ -42,6 +42,8 @@ local function wanted_scale()
     if not p or not p.w or not d or d.w == 0 then return nil, "nincs videó" end
     if p.gamma == "pq" or p.gamma == "hlg" then return nil, "HDR videónál nem fut" end
 
+    if mp.get_property("video-unscaled", "no") ~= "no" then return nil, "a videó eredeti méretben látszik" end
+
     local scale = fit(p, d.w, d.h)
     if scale <= 1.02 then return nil, "nem kell, a videó kitölti az ablakot" end
     return math.min(scale, 4)
@@ -51,7 +53,7 @@ end
 -- szűrő 1-es léptékkel, a képet érintetlenül hagyva vár: az SDK így már a film
 -- elején betölt, nem a teljes képernyőre váltáskor akasztja meg a képet.
 local function may_need_later()
-    if not enabled or not use_sdk then return false end
+    if not enabled or not use_sdk or mp.get_property("video-unscaled", "no") ~= "no" then return false end
     local p = mp.get_property_native("video-dec-params")
     local dw, dh = mp.get_property_number("display-width", 0), mp.get_property_number("display-height", 0)
     if not p or not p.w or p.gamma == "pq" or p.gamma == "hlg" then return false end
@@ -136,6 +138,7 @@ mp.observe_property("video-dec-params", "native", schedule)
 mp.observe_property("osd-dimensions", "native", schedule)
 mp.observe_property("panscan", "number", schedule)
 mp.observe_property("video-zoom", "number", schedule)
+mp.observe_property("video-unscaled", "string", schedule)
 mp.register_event("end-file", function()
     mp.set_property_native("auto-window-resize", true)
 end)

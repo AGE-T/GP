@@ -265,9 +265,23 @@ local function set_fill(i)
     mp.commandv("script-message-to", "kitoltes", "set-mode", FILL[clamp(i, 1, #FILL)][1])
 end
 
+local function toggle_night() mp.commandv("script-binding", "ejszaka/toggle") end
+
+-- Kapcsolós sor: név, magyarázat, jobb szélen a kapcsoló.
+local function switch(id, index, x1, y, w, name, note, on, action)
+    if set_sel == index then box(x1 + 12, y, x1 + w - 12, y + 104, "FFFFFF", 0xE0, 8) end
+    zone(id, x1 + 12, y, x1 + w - 12, y + 104, action)
+    text(x1 + 32, y + 34, 4, 27, name)
+    text(x1 + 32, y + 72, 4, 22, note, { alpha = 0x40 })
+    local tx = x1 + w - 112
+    box(tx, y + 32, tx + 80, y + 72, "FFFFFF", on and 0x10 or 0xA0, 20)
+    local k = on and tx + 60 or tx + 20
+    box(k - 15, y + 37, k + 15, y + 67, on and "000000" or "FFFFFF", 0, 15)
+end
+
 local function draw_settings()
     local w = math.min(860, width() - 40)
-    local x1, y1 = frame(w, 568, "Beállítások")
+    local x1, y1 = frame(w, 640, "Beállítások")
     if came_from_list then
         button("back", x1 + w - 242, y1 + 11, x1 + w - 72, y1 + 61, I.back, "Lista", function() open_view("list") end)
     end
@@ -304,17 +318,14 @@ local function draw_settings()
         text(bx + 59, y + 36, 5, 24, f[2], { bold = i == fill, color = i == fill and "000000" or nil })
     end
 
-    -- Lista viselkedése
+    -- Éjszakai hang, lista viselkedése
     y = y + 128
-    if set_sel == 3 then box(x1 + 12, y, x1 + w - 12, y + 112, "FFFFFF", 0xE0, 8) end
-    zone("toggle", x1 + 12, y, x1 + w - 12, y + 112, toggle_close)
-    text(x1 + 32, y + 36, 4, 27, "Lista bezárása videó indításakor")
-    text(x1 + 32, y + 76, 4, 22, close_on_play and "Kattintás után a lista eltűnik"
-        or "A lista nyitva marad, a videó mögötte indul el", { alpha = 0x40 })
-    local tx = x1 + w - 112
-    box(tx, y + 36, tx + 80, y + 76, "FFFFFF", close_on_play and 0x10 or 0xA0, 20)
-    local k = close_on_play and tx + 60 or tx + 20
-    box(k - 15, y + 41, k + 15, y + 71, close_on_play and "000000" or "FFFFFF", 0, 15)
+    local night = mp.get_property_native("user-data/ejszaka/be") == true
+    switch("night", 3, x1, y, w, "Éjszakai hang", night and "Érthetőbb párbeszéd, halkabb robbanások"
+        or "Eredeti hang, a teljes hangerő-különbséggel", night, toggle_night)
+    switch("toggle", 4, x1, y + 114, w, "Lista bezárása videó indításakor", close_on_play
+        and "Kattintás után a lista eltűnik" or "A lista nyitva marad, a videó mögötte indul el",
+        close_on_play, toggle_close)
 end
 
 -- Gombok a nyitóképernyőn, a logó és a felirat alatt.
@@ -342,7 +353,7 @@ end
 
 local function move(n)
     if view == "settings" then
-        set_sel = clamp(set_sel + n, 1, 3)
+        set_sel = clamp(set_sel + n, 1, 4)
     else
         local count, rows = #playlist(), visible_rows()
         sel = clamp(sel + n, 1, math.max(1, count))
@@ -357,6 +368,8 @@ local function side(n)
         set_level(level() + n)
     elseif set_sel == 2 then
         set_fill(fill_index() + n)
+    elseif set_sel == 3 then
+        toggle_night()
     else
         toggle_close()
     end
@@ -365,7 +378,7 @@ end
 
 local function enter()
     if view == "settings" then
-        if set_sel == 3 then toggle_close() end
+        if set_sel == 3 then toggle_night() elseif set_sel == 4 then toggle_close() end
     elseif #playlist() > 0 then
         play(sel)
     end
@@ -383,7 +396,7 @@ local function click(e)
         if dragging then slide() end
         local z = hit()
         if not dragging and pressed and z and z.id == pressed.id then
-            if z.id == "toggle" then set_sel = 3 end
+            if z.id == "night" then set_sel = 3 elseif z.id == "toggle" then set_sel = 4 end
             if z.action then z.action() end
         elseif not pressed and not z then
             close()               -- kattintás a panel mellé
@@ -461,7 +474,7 @@ mp.observe_property("mouse-pos", "native", function(_, m)
 end)
 
 for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level", "user-data/rtx/failed",
-    "user-data/kitoltes/mod" }) do
+    "user-data/kitoltes/mod", "user-data/ejszaka/be" }) do
     mp.observe_property(prop, "native", function() render() end)
 end
 

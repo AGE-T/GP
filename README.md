@@ -17,7 +17,7 @@ Az NVIDIA RTX kártya AI-felskálázásával (RTX Video Super Resolution) javít
 | | |
 |:---:|:---:|
 | ![Adatlap](kepek/adatlap.png)<br>**Adatlap** leírással, folytatással | ![Sorozat](kepek/sorozat.png)<br>**Sorozatok** évadokkal, a megnézett részek jelölve |
-| ![Folytatás](kepek/folytatas.png)<br>**Folytatás**: a félbehagyott videók egy kattintásra | ![Képminőség](kepek/minoseg.png)<br>**Képminőség és kitöltés** egy helyen |
+| ![Folytatás](kepek/folytatas.png)<br>**Folytatás**: a félbehagyott videók egy kattintásra | ![Képminőség](kepek/minoseg.png)<br>**Kép és hang beállításai** egy helyen |
 | ![Lejátszási lista](kepek/lista.png)<br>**Lejátszási lista** nagy, légegérbarát sorokkal | ![Nyitóképernyő](kepek/nyito.png)<br>**Nyitóképernyő** |
 
 <sub>A képeken látható filmek, sorozatok és borítók kitaláltak.</sub>
@@ -36,7 +36,9 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 ## Funkciók
 
 - **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. Kitöltésnél a teljes, kitöltött méretre skáláz. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
-- **Okos kitöltés**: felismeri a filmbe égetett fekete sávokat, és a képernyőn kívülre tolja őket, így a szélesvásznú film ultraszéles kijelzőn is kitölti a képet. Legfeljebb 5%-ot vág le azért, hogy ne maradjon vékony csík. A mérés az első indításkor néhány másodperc, utána megjegyzi. A **Teljes** fokozat teljes képernyőn mindig kitölt, akkor is, ha többet kell levágni.
+- **Okos kitöltés**: felismeri a filmbe égetett fekete sávokat, és a képernyőn kívülre tolja őket, így a szélesvásznú film ultraszéles kijelzőn is kitölti a képet. Legfeljebb 5%-ot vág le azért, hogy ne maradjon vékony csík. A mérés az első indításkor néhány másodperc, utána megjegyzi. Ha közben kézzel nagyítasz (jobbklikkes menü, Alt++), a film végéig azt tartja meg. A **Teljes** fokozat teljes képernyőn mindig kitölt, akkor is, ha többet kell levágni.
+- **Éjszakai hang**: érthetőbb párbeszéd és halkabb robbanások egy kapcsolóval. Térhangnál a beszéd csatornáját emeli ki, a hangos és halk részeket közelebb hozza egymáshoz.
+- **Főcím átugrása**: sorozatnál gomb jelenik meg a főcím alatt (kattintás vagy Enter). A helyét a fájl fejezeteiből tudja, vagy abból, hogy a szomszédos részben hol szól ugyanaz a zene. Az első résznél ez kb. 5-30 másodperc, a következő részt előre kiméri. Minden a gépeden történik.
 - **HDR és Dolby Vision** lejátszása SDR kijelzőn is, természetes színekkel ([részletek](#hdr-és-dolby-vision)).
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
@@ -72,6 +74,8 @@ A lejátszó a HDR10 és a Dolby Vision videókat SDR kijelzőn menet közben SD
 | C | Beállítások |
 | V | RTX-felskálázás be/ki |
 | K | Kitöltés: Ki, Okos, Teljes |
+| N | Éjszakai hang be/ki |
+| Enter | Főcím átugrása, amíg a gombja látszik |
 | Szóköz | Lejátszás / szünet |
 | F | Teljes képernyő |
 | ← / → | Tekerés |

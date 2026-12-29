@@ -37,8 +37,28 @@ local function store()
     end
 end
 
+-- Amit mi állítottunk be. Ha más érték áll ott, a néző nagyított vagy mozgatta a képet
+-- (jobbklikkes menü, Alt++, Alt+nyilak): ahhoz a film végéig nem nyúlunk.
+local ours = { ["video-zoom"] = 0, ["video-pan-x"] = 0, ["video-pan-y"] = 0 }
+local manual, base_state = false, nil
+
 local function set(name, value)
     if math.abs(mp.get_property_number(name, 0) - value) > 1e-4 then mp.set_property_number(name, value) end
+    ours[name] = mp.get_property_number(name, 0)
+end
+
+local function by_hand()
+    -- A kitöltés (w, W, Fill) és az eredeti méret (Unscaled) váltása újraszámolást kér,
+    -- a menü ilyenkor a nagyítást is nullázza.
+    local state = mp.get_property("panscan", "") .. mp.get_property("video-unscaled", "")
+    if state ~= base_state then
+        base_state, manual = state, false
+        return false
+    end
+    for name, value in pairs(ours) do
+        if math.abs(mp.get_property_number(name, 0) - value) > 1e-4 then manual = true end
+    end
+    return manual
 end
 
 -- A képfelirat (Blu-ray, DVD) a képhez van rögzítve, gyakran épp a fekete sávba.
@@ -56,17 +76,20 @@ end
 local function apply()
     local p = mp.get_property_native("video-dec-params")
     local d = mp.get_property_native("osd-dimensions")
-    if not p or not p.w or not d or d.w == 0 then return end
+    if not p or not p.w or not d or d.w == 0 or by_hand() then return end
     local w, h = p.dw or p.w, p.dh or p.h
-    if (p.rotate or 0) % 180 == 90 then w, h = h, w end
+    local turn = mp.get_property_number("video-params/rotate", p.rotate or 0) % 360
+    if turn % 180 == 90 then w, h = h, w end
 
     -- Ekkora lenne a kép nélkülünk: teljes képkocka, a kézi kitöltéssel (w / W) együtt.
     local a, b = d.w / w, d.h / h
     local lo, hi = math.min(a, b), math.max(a, b)
     local base = lo + (hi - lo) * mp.get_property_number("panscan", 0)
     local scale, c = base, FULL
-    if mode ~= "ki" then
-        c = box
+    local unscaled = mp.get_property("video-unscaled", "no") ~= "no"
+    if mode ~= "ki" and not unscaled then
+        -- A sávokat az elforgatatlan képen mértük.
+        if turn == 0 then c = box end
         a, b = d.w / (w * (c.x2 - c.x1)), d.h / (h * (c.y2 - c.y1))
         local fit, fill = math.min(a, b), math.max(a, b)
         local full = mode == "teljes" and mp.get_property_native("fullscreen")
@@ -78,7 +101,7 @@ local function apply()
     set("video-zoom", math.log(scale / base) / math.log(2))
     set("video-pan-x", px)
     set("video-pan-y", py)
-    move_bitmap_sub(math.max(0, (1 - d.h / (h * scale)) / 2 + py))
+    move_bitmap_sub(unscaled and 0 or math.max(0, (1 - d.h / (h * scale)) / 2 + py))
 end
 
 local function key(path)
@@ -138,13 +161,13 @@ end
 
 local function set_mode(m)
     if not NAMES[m] or m == mode then return end
-    mode = m
+    mode, manual, base_state = m, false, nil
     store()
     mp.set_property_native("user-data/kitoltes/mod", mode)
     measure()
 end
 
-mp.register_event("start-file", function() fresh, box = true, FULL end)
+mp.register_event("start-file", function() fresh, box, base_state = true, FULL, nil end)
 mp.register_event("end-file", stop)
 -- A képméret csak az első képkocka dekódolása után ismert.
 mp.observe_property("video-dec-params", "native", function(_, p)
@@ -155,7 +178,8 @@ mp.observe_property("video-dec-params", "native", function(_, p)
         apply()
     end
 end)
-for _, name in ipairs({ "osd-dimensions", "panscan", "fullscreen", "current-tracks/sub/codec" }) do
+for _, name in ipairs({ "osd-dimensions", "panscan", "fullscreen",
+    "video-zoom", "video-pan-x", "video-pan-y", "video-unscaled", "video-params/rotate", "current-tracks/sub/codec" }) do
     mp.observe_property(name, "native", apply)
 end
 
