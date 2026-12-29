@@ -18,6 +18,11 @@ local LEVELS = {
     { "Szép",            "Éles, tiszta kép" },
     { "Legszebb",        "A legjobb képminőség, nagyobb terheléssel" },
 }
+local FILL = {
+    { "ki",     "Ki",     "A teljes képkocka látszik, a beégetett fekete sávokkal" },
+    { "okos",   "Okos",   "Eltünteti a beégetett fekete sávokat, a képből alig vág" },
+    { "teljes", "Teljes", "Teljes képernyőn sáv sosem marad, de a kép széle lelóghat" },
+}
 local STORE = mp.command_native({ "expand-path", "~~home/panel.conf" })
 
 local HISTORY_MAX = 200
@@ -250,9 +255,19 @@ local function toggle_close()
     store()
 end
 
+local function fill_index()
+    local now = mp.get_property_native("user-data/kitoltes/mod")
+    for i, f in ipairs(FILL) do if f[1] == now then return i end end
+    return 2
+end
+
+local function set_fill(i)
+    mp.commandv("script-message-to", "kitoltes", "set-mode", FILL[clamp(i, 1, #FILL)][1])
+end
+
 local function draw_settings()
     local w = math.min(860, width() - 40)
-    local x1, y1 = frame(w, 440, "Beállítások")
+    local x1, y1 = frame(w, 568, "Beállítások")
     if came_from_list then
         button("back", x1 + w - 242, y1 + 11, x1 + w - 72, y1 + 61, I.back, "Lista", function() open_view("list") end)
     end
@@ -276,9 +291,22 @@ local function draw_settings()
     local note = l > 0 and FAILED[mp.get_property_native("user-data/rtx/failed") or ""]
     text(x1 + 32, y + 152, 4, 22, note or LEVELS[l + 1][2], { alpha = 0x40 })
 
-    -- Lista viselkedése
+    -- Kitöltés
     y = y + 202
+    local fill = fill_index()
     if set_sel == 2 then box(x1 + 12, y, x1 + w - 12, y + 112, "FFFFFF", 0xE0, 8) end
+    text(x1 + 32, y + 36, 4, 27, "Kitöltés")
+    text(x1 + 32, y + 82, 4, 22, FILL[fill][3], { alpha = 0x40 })
+    for i, f in ipairs(FILL) do
+        local bx = x1 + w - 32 - (#FILL - i + 1) * 124
+        local hover = zone("fill" .. i, bx, y + 10, bx + 118, y + 62, function() set_sel = 2; set_fill(i) end)
+        box(bx, y + 10, bx + 118, y + 62, "FFFFFF", i == fill and 0x10 or hover and 0xB0 or 0xD8, 8)
+        text(bx + 59, y + 36, 5, 24, f[2], { bold = i == fill, color = i == fill and "000000" or nil })
+    end
+
+    -- Lista viselkedése
+    y = y + 128
+    if set_sel == 3 then box(x1 + 12, y, x1 + w - 12, y + 112, "FFFFFF", 0xE0, 8) end
     zone("toggle", x1 + 12, y, x1 + w - 12, y + 112, toggle_close)
     text(x1 + 32, y + 36, 4, 27, "Lista bezárása videó indításakor")
     text(x1 + 32, y + 76, 4, 22, close_on_play and "Kattintás után a lista eltűnik"
@@ -314,7 +342,7 @@ end
 
 local function move(n)
     if view == "settings" then
-        set_sel = clamp(set_sel + n, 1, 2)
+        set_sel = clamp(set_sel + n, 1, 3)
     else
         local count, rows = #playlist(), visible_rows()
         sel = clamp(sel + n, 1, math.max(1, count))
@@ -325,13 +353,19 @@ end
 
 local function side(n)
     if view == "list" then return set_tab(n > 0 and "recent" or "queue") end
-    if set_sel == 1 then set_level(level() + n) else toggle_close() end
+    if set_sel == 1 then
+        set_level(level() + n)
+    elseif set_sel == 2 then
+        set_fill(fill_index() + n)
+    else
+        toggle_close()
+    end
     render()
 end
 
 local function enter()
     if view == "settings" then
-        if set_sel == 2 then toggle_close() end
+        if set_sel == 3 then toggle_close() end
     elseif #playlist() > 0 then
         play(sel)
     end
@@ -349,7 +383,7 @@ local function click(e)
         if dragging then slide() end
         local z = hit()
         if not dragging and pressed and z and z.id == pressed.id then
-            if z.id == "toggle" then set_sel = 2 end
+            if z.id == "toggle" then set_sel = 3 end
             if z.action then z.action() end
         elseif not pressed and not z then
             close()               -- kattintás a panel mellé
@@ -426,7 +460,8 @@ mp.observe_property("mouse-pos", "native", function(_, m)
     render()
 end)
 
-for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level", "user-data/rtx/failed" }) do
+for _, prop in ipairs({ "playlist", "playlist-pos-1", "osd-dimensions", "user-data/rtx/level", "user-data/rtx/failed",
+    "user-data/kitoltes/mod" }) do
     mp.observe_property(prop, "native", function() render() end)
 end
 

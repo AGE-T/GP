@@ -17,7 +17,7 @@ Az NVIDIA RTX kártya AI-felskálázásával (RTX Video Super Resolution) javít
 | | |
 |:---:|:---:|
 | ![Adatlap](kepek/adatlap.png)<br>**Adatlap** leírással, folytatással | ![Sorozat](kepek/sorozat.png)<br>**Sorozatok** évadokkal, a megnézett részek jelölve |
-| ![Folytatás](kepek/folytatas.png)<br>**Folytatás**: a félbehagyott videók egy kattintásra | ![Képminőség](kepek/minoseg.png)<br>**Képminőség** egyetlen csúszkával |
+| ![Folytatás](kepek/folytatas.png)<br>**Folytatás**: a félbehagyott videók egy kattintásra | ![Képminőség](kepek/minoseg.png)<br>**Képminőség és kitöltés** egy helyen |
 | ![Lejátszási lista](kepek/lista.png)<br>**Lejátszási lista** nagy, légegérbarát sorokkal | ![Nyitóképernyő](kepek/nyito.png)<br>**Nyitóképernyő** |
 
 <sub>A képeken látható filmek, sorozatok és borítók kitaláltak.</sub>
@@ -35,7 +35,8 @@ A link egy fizetési oldalt nyit 5 € összeggel, ezt átírhatod. Revolut-fió
 </div>
 ## Funkciók
 
-- **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. Kitöltésnél (Shift+W) a teljes, kitöltött méretre skáláz. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
+- **RTX-felskálázás** az ablak vagy a képernyő méretére, 8 és 10 bites videókon. Kitöltésnél a teljes, kitöltött méretre skáláz. HDR-es vagy a kijelzőnél nagyobb videónál kimarad.
+- **Okos kitöltés**: felismeri a filmbe égetett fekete sávokat, és a képernyőn kívülre tolja őket, így a szélesvásznú film ultraszéles kijelzőn is kitölti a képet. Legfeljebb 5%-ot vág le azért, hogy ne maradjon vékony csík. A mérés az első indításkor néhány másodperc, utána megjegyzi. A **Teljes** fokozat teljes képernyőn mindig kitölt, akkor is, ha többet kell levágni.
 - **HDR és Dolby Vision** lejátszása SDR kijelzőn is, természetes színekkel ([részletek](#hdr-és-dolby-vision)).
 - **Képminőség csúszka**: Kikapcsolva, Takarékos, Kiegyensúlyozott, Szép, Legszebb.
 - **Lejátszási lista** a videó felett, nagy, légegérrel is könnyen eltalálható sorokkal. Megnyitáskor a mappa többi videója is felkerül rá.
@@ -70,6 +71,7 @@ A lejátszó a HDR10 és a Dolby Vision videókat SDR kijelzőn menet közben SD
 | Tab | Lejátszási lista |
 | C | Beállítások |
 | V | RTX-felskálázás be/ki |
+| K | Kitöltés: Ki, Okos, Teljes |
 | Szóköz | Lejátszás / szünet |
 | F | Teljes képernyő |
 | ← / → | Tekerés |
